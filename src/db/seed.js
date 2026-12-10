@@ -20,6 +20,9 @@ export async function seedDatabase() {
   try {
     await client.query('BEGIN');
 
+    // Prevent overlapping Render instances from inserting the same seed rows concurrently.
+    await client.query('SELECT pg_advisory_xact_lock(724681239402::bigint)');
+
     const seedMarker = await client.query('SELECT value FROM app_metadata WHERE key = $1', ['reference_seed_v2_complete']);
     if (seedMarker.rows[0]?.value === 'true') {
       await client.query('COMMIT');
@@ -287,7 +290,7 @@ export async function seedDatabase() {
       ['reference_seed_v2_complete', 'true']
     );
     await client.query('COMMIT');
-    console.log('[SEED] Ma\'lumotlar bazasi muvaffaqiyatli to\'ldirildi (100% verified seed complete)!');
+    console.log('[SEED] Reference seed v2 muvaffaqiyatli yakunlandi.');
     return { success: true };
   } catch (error) {
     await client.query('ROLLBACK');
