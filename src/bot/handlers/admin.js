@@ -199,7 +199,7 @@ export async function handleAdminAddTeacherPrompt(ctx) {
 export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
-  const persistedState = await getWorkflowState(userId);
+  const persistedState = ctx.isAdmin ? await getWorkflowState(userId) : null;
   const state = persistedState?.scope === 'admin' ? persistedState : adminActionStates.get(userId);
   if (!state) return false;
   if (!ctx.isAdmin) {
@@ -227,7 +227,7 @@ export async function processAdminInput(ctx) {
     try {
       const job = await createBroadcastJob({ createdBy: userId, messageText: text });
       await ctx.reply(
-        `✅ E'lon yuborish navbatga qo‘yildi.\\n\\n🆔 Vazifa: #${job.id}\\n👥 Qabul qiluvchilar: ${job.totalRecipients}\\n\\nYuborish jarayoni avtomatik davom etadi. Natija bazada saqlanadi.`
+        `✅ E'lon yuborish navbatga qo‘yildi.\n\n🆔 Vazifa: #${job.id}\n👥 Qabul qiluvchilar: ${job.totalRecipients}\n\nYuborish jarayoni avtomatik davom etadi. Natija bazada saqlanadi.`
       );
     } catch (error) {
       await ctx.reply(`⚠️ E'lon navbatga qo‘yilmadi: ${escapeHtml(error.message)}`);
