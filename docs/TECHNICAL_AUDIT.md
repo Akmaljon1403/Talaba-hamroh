@@ -21,7 +21,7 @@ The most important improvement areas are durable user workflows, reliable outbou
 
 ### P1 — Reliability and correctness
 
-4. **Ephemeral conversation states.** Support input mode and administrator broadcast composition are now stored in PostgreSQL with a 24-hour expiry, and workflow scopes are independent per user. Feedback and admin edit state still use in-memory `Set`/`Map` values and remain restart-sensitive. Move these remaining durable workflows to the persistence layer and test expiry/recovery.
+4. **Ephemeral conversation states.** Support input mode and administrator input modes (broadcast, add-book, and add-teacher) are now stored in PostgreSQL with a 24-hour expiry, and workflow scopes are independent per user. Feedback and admin edit state still use in-memory `Set`/`Map` values and remain restart-sensitive. Move these remaining durable workflows to the persistence layer and test expiry/recovery.
 5. **Support delivery is not atomic.** The support flow sends a Telegram message before persisting the corresponding support message. If the database write fails after Telegram delivery, the conversation history becomes incomplete. Introduce a transactional outbox/delivery-status design so messages are recorded first and delivery can be retried safely.
 6. **Admin notification delivery has no durable retry queue.** Admin support notifications and close notifications can fail and are only logged. Persist pending deliveries, retry transient Telegram errors with bounded exponential backoff, and record permanent failures.
 7. **Search failures can look like empty results.** The search handler catches each database search failure and substitutes an empty array. A database outage can therefore be presented as “no results” rather than a service error. Track failed search branches, distinguish “no match” from “search unavailable”, and log a correlation identifier.
@@ -116,7 +116,7 @@ This improves workflow continuity but does **not** yet make Telegram delivery ex
 ### Durable broadcast queue
 
 - Added migration `004_durable_broadcast_jobs` with `broadcast_jobs` and `broadcast_recipients`. A broadcast and its recipient snapshot are created in one PostgreSQL transaction together with the corresponding announcement record.
-- The admin broadcast input mode is now persisted in the existing workflow-state table, so a bot restart no longer discards an administrator's draft prompt.
+- Administrator input modes (broadcast composition, adding a book, and adding a teacher) are persisted in the workflow-state table, so a bot restart no longer discards these prompts.
 - Broadcast delivery runs through a PostgreSQL-backed worker. Each recipient has an independent state, attempt count, retry timestamp, lease timestamp, and last error. The queue resumes pending and expired in-progress work after process restarts.
 - Recipient claiming uses row-level locking with `FOR UPDATE SKIP LOCKED`; a PostgreSQL advisory session lock elects one worker leader across overlapping Render instances. A waiting instance retries leadership acquisition, so a zero-downtime deploy does not permanently disable the worker.
 - Delivery is rate-limited to approximately 20 messages per second. Telegram 429 responses honor `retry_after`; network and 5xx failures use bounded exponential backoff; permanent recipient errors are recorded without stopping the entire broadcast.
