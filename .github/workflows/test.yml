@@ -1,16 +1,19 @@
-name: Node.js tests
+name: Node.js CI
 
 on:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "chore/**", "feat/**"]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -19,5 +22,5 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Run tests
+      - name: Run automated tests
         run: npm test
