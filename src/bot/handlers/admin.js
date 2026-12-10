@@ -14,8 +14,8 @@ export const adminActionStates = new Map();
 
 export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
-    const workflow = await getWorkflowState(ctx.from.id);
-    if (workflow?.scope === 'admin') await deleteWorkflowState(ctx.from.id);
+    const workflow = await getWorkflowState(ctx.from.id, 'admin');
+    if (workflow?.scope === 'admin') await deleteWorkflowState(ctx.from.id, 'admin');
     adminActionStates.delete(ctx.from.id);
   }
 
@@ -233,11 +233,11 @@ export async function handleAdminAddTeacherPrompt(ctx) {
 export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
-  const persistedState = ctx.isAdmin ? await getWorkflowState(userId) : null;
+  const persistedState = ctx.isAdmin ? await getWorkflowState(userId, 'admin') : null;
   const state = persistedState?.scope === 'admin' ? persistedState : adminActionStates.get(userId);
   if (!state) return false;
   if (!ctx.isAdmin) {
-    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId);
+    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId, 'admin');
     adminActionStates.delete(userId);
     return false;
   }
@@ -247,7 +247,7 @@ export async function processAdminInput(ctx) {
 
   if (text === '/cancel' || text === '❌ Bekor qilish') {
     adminActionStates.delete(userId);
-    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId);
+    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId, 'admin');
     await ctx.reply('Admin amali bekor qilindi.');
     await handleAdminPanel(ctx);
     return true;
@@ -256,7 +256,7 @@ export async function processAdminInput(ctx) {
   // 1. Broadcast
   if (state.action === 'broadcast') {
     adminActionStates.delete(userId);
-    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId);
+    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId, 'admin');
 
     try {
       const job = await createBroadcastJob({ createdBy: userId, messageText: text });
