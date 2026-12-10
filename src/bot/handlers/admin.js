@@ -3,7 +3,7 @@ import { getAdminKeyboard } from '../keyboards/admin.js';
 import { getDashboardStats } from '../../db/queries/stats.js';
 import { getUnansweredQuestions, resolveUnansweredQuestion } from '../../db/queries/unanswered.js';
 import { getRecentFeedback, markFeedbackReviewed } from '../../db/queries/feedback.js';
-import { createBroadcastJob } from '../../db/queries/broadcastJobs.js';
+import { createBroadcastJob, getRecentBroadcastJobs } from '../../db/queries/broadcastJobs.js';
 import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 import { addBook } from '../../db/queries/books.js';
 import { addTeacher } from '../../db/queries/teachers.js';
@@ -160,6 +160,40 @@ export async function handleAdminBroadcastPrompt(ctx) {
     `<i>Diqqat: Ushbu xabar botning barcha foydalanuvchilariga yetkaziladi. Bekor qilish uchun /cancel deb yozing.</i>`;
 
   const kb = new InlineKeyboard().text('❌ Bekor qilish', 'admin_panel');
+  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
+  await ctx.answerCallbackQuery();
+}
+
+export async function handleAdminBroadcastStatus(ctx) {
+  if (!ctx.isAdmin) return;
+
+  const jobs = await getRecentBroadcastJobs(5);
+  const statusLabels = {
+    queued: 'Navbatda',
+    running: 'Yuborilmoqda',
+    completed: 'Yakunlandi',
+    completed_with_errors: 'Xatolar bilan yakunlandi',
+    cancelled: 'Bekor qilingan'
+  };
+
+  let text = '📬 <b>So‘nggi e’lonlar holati</b>\\n\\n';
+  if (!jobs.length) {
+    text += 'Hozircha e’lon yuborish vazifalari mavjud emas.';
+  } else {
+    for (const job of jobs) {
+      const date = new Date(job.created_at).toLocaleString('uz-UZ');
+      text += `🆔 <b>#${job.id}</b> — ${statusLabels[job.status] || job.status}\\n`;
+      text += `✅ Yetkazildi: ${job.sent_count}/${job.total_recipients}\\n`;
+      text += `⚠️ Xatolik: ${job.failed_count}\\n`;
+      text += `🕒 ${date}\\n\\n`;
+    }
+  }
+
+  const kb = new InlineKeyboard()
+    .text('🔄 Yangilash', 'admin_broadcast_status')
+    .row()
+    .text('⬅️ Admin panelga', 'admin_panel');
+
   await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
   await ctx.answerCallbackQuery();
 }
