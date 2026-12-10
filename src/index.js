@@ -4,6 +4,7 @@ import { runMigrations } from './db/migrate.js';
 import { seedDatabase } from './db/seed.js';
 import { createBot } from './bot/index.js';
 import { startBroadcastWorker } from './bot/workers/broadcastWorker.js';
+import { startSupportOutboxWorker } from './bot/workers/supportOutboxWorker.js';
 import {
   createWebhookServer,
   deriveWebhookSecret,
@@ -72,6 +73,7 @@ async function bootstrap() {
 
   // Start the durable queue only after the bot API has initialized successfully.
   botInstance.broadcastWorkerStop = startBroadcastWorker(botInstance.api);
+  botInstance.supportOutboxWorkerStop = startSupportOutboxWorker(botInstance.api);
 
   if (process.env.PORT) {
     // Render Web Services start overlapping old/new instances during zero-downtime deploys.
@@ -127,6 +129,15 @@ async function handleShutdown(signal) {
   if (isShuttingDown) return;
   isShuttingDown = true;
   console.log(`\n🛑 ${signal} signali qabul qilindi. Bot xavfsiz to‘xtatilmoqda...`);
+
+  if (botInstance?.supportOutboxWorkerStop) {
+    try {
+      await botInstance.supportOutboxWorkerStop();
+      console.log('🆘 Yordam xabarlari worker’i xavfsiz to‘xtatildi.');
+    } catch (error) {
+      console.error('Support outbox worker’ni to‘xtatishda xato:', error.message);
+    }
+  }
 
   if (botInstance?.broadcastWorkerStop) {
     try {
