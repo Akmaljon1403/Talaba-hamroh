@@ -11,7 +11,8 @@ const MIGRATIONS = [
   { version: '002_support_conversations', file: path.join('migrations', '002_support_conversations.sql') },
   { version: '003_durable_workflow_states', file: path.join('migrations', '003_durable_workflow_states.sql') },
   { version: '004_durable_broadcast_jobs', file: path.join('migrations', '004_durable_broadcast_jobs.sql') },
-  { version: '005_scoped_workflow_states', file: path.join('migrations', '005_scoped_workflow_states.sql') }
+  { version: '005_scoped_workflow_states', file: path.join('migrations', '005_scoped_workflow_states.sql') },
+  { version: '006_support_outbox', file: path.join('migrations', '006_support_outbox.sql') }
 ];
 
 export async function runMigrations(poolOverride = null) {
