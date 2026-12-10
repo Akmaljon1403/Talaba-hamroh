@@ -172,7 +172,7 @@ export async function handleSupportPrompt(ctx) {
 
   try {
     const existing = await findOpenConversation(userId);
-    await deleteWorkflowState(userId, 'feedback');
+    await deleteWorkflowState(userId);
     await setWorkflowState(userId, { scope: 'support', mode: 'user' });
     const text = existing
       ? `🆘 <b>Administrator bilan suhbatingiz ochiq (#${existing.id}).</b>\n\nXabaringizni yozing — bot uni administratorga yetkazadi. Suhbatni davom ettirish yoki undan chiqish uchun shu yerdan foydalanishingiz mumkin.\n\n🔒 Administrator siz haqingizdagi ma’lumotlarni (ism, username va Telegram ID) ko‘radi. Uning shaxsiy akkaunti va Telegram IDsi sizga ko‘rsatilmaydi.\n\nBekor qilish: /cancel`
@@ -281,9 +281,7 @@ export async function handleSupportReply(ctx, conversationId) {
   }
 
   // Only one text-entry workflow is active per administrator at a time.
-  await deleteWorkflowState(ctx.from.id, 'admin');
-  await deleteWorkflowState(ctx.from.id, 'admin_edit');
-  await deleteWorkflowState(ctx.from.id, 'feedback');
+  await deleteWorkflowState(ctx.from.id);
   await setWorkflowState(ctx.from.id, { scope: 'support', mode: 'admin_reply', conversationId: Number(conversationId) });
   await ctx.answerCallbackQuery();
   await ctx.reply(
