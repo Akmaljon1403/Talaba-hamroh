@@ -43,18 +43,29 @@ export function startBroadcastWorker(api) {
 
   async function run() {
     try {
-      lockClient = await getPool().connect();
-      const lockResult = await lockClient.query(
-        'SELECT pg_try_advisory_lock($1::bigint) AS acquired',
-        [WORKER_LOCK_ID.toString()]
-      );
-      if (!lockResult.rows[0]?.acquired) {
-        console.info('[BROADCAST WORKER] Another instance owns the worker lock; this instance will not send broadcasts.');
-        lockClient.release();
-        lockClient = null;
-        return;
+      while (!stopped) {
+        try {
+          lockClient = await getPool().connect();
+          const lockResult = await lockClient.query(
+            'SELECT pg_try_advisory_lock($1::bigint) AS acquired',
+            [WORKER_LOCK_ID.toString()]
+          );
+          if (lockResult.rows[0]?.acquired) break;
+
+          console.info('[BROADCAST WORKER] Another instance owns the worker lock; retrying shortly.');
+          lockClient.release();
+          lockClient = null;
+        } catch (error) {
+          if (lockClient) {
+            lockClient.release();
+            lockClient = null;
+          }
+          console.error('[BROADCAST WORKER] Could not acquire worker lock:', error.message);
+        }
+        await sleep(5000);
       }
 
+      if (stopped) return;
       console.info('[BROADCAST WORKER] Durable broadcast worker started.');
       while (!stopped) {
         let recipient;
