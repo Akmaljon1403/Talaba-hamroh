@@ -59,20 +59,32 @@ export async function createBroadcastJob({ createdBy, messageText }) {
 }
 
 export async function claimNextBroadcastRecipient() {
-  const expired = await query(
-    `UPDATE broadcast_recipients
-        SET status = 'failed',
-            locked_at = NULL,
-            last_error = COALESCE(last_error, 'Worker lease expired after maximum attempts')
-      WHERE status = 'sending'
-        AND locked_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
-        AND attempts >= $1
-      RETURNING job_id`,
+  await query(
+    `WITH expired AS (
+       UPDATE broadcast_recipients
+          SET status = 'failed',
+              locked_at = NULL,
+              last_error = COALESCE(last_error, 'Worker lease expired after maximum attempts')
+        WHERE status = 'sending'
+          AND locked_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
+          AND attempts >= $1
+        RETURNING job_id
+     )
+     UPDATE broadcast_jobs j
+        SET sent_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'sent'),
+            failed_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed'),
+            status = CASE
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN 'running'
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed') THEN 'completed_with_errors'
+              ELSE 'completed'
+            END,
+            completed_at = CASE
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN NULL
+              ELSE COALESCE(j.completed_at, CURRENT_TIMESTAMP)
+            END
+      WHERE j.id IN (SELECT job_id FROM expired)`,
     [MAX_ATTEMPTS]
   );
-  for (const jobId of new Set(expired.rows.map((row) => row.job_id))) {
-    await refreshBroadcastJob(jobId);
-  }
 
   const result = await query(
     `WITH candidate AS (
@@ -112,66 +124,80 @@ export async function claimNextBroadcastRecipient() {
 }
 
 export async function markBroadcastRecipientSent(recipientId) {
-  const result = await query(
-    `UPDATE broadcast_recipients
-        SET status = 'sent', sent_at = CURRENT_TIMESTAMP, locked_at = NULL, last_error = NULL
-      WHERE id = $1 AND status = 'sending'
-      RETURNING job_id`,
-    [recipientId]
-  );
-  if (result.rowCount) await refreshBroadcastJob(result.rows[0].job_id);
-}
-
-export async function markBroadcastRecipientRetry(recipientId, { delaySeconds, error }) {
-  const result = await query(
-    `UPDATE broadcast_recipients
-        SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'pending' END,
-            next_attempt_at = CURRENT_TIMESTAMP + ($2 * INTERVAL '1 second'),
-            locked_at = NULL,
-            last_error = LEFT($4, 500)
-      WHERE id = $1 AND status = 'sending'
-      RETURNING job_id`,
-    [recipientId, Math.max(1, Math.min(3600, Number(delaySeconds) || 30)), MAX_ATTEMPTS, String(error || 'Telegram delivery failed')]
-  );
-  if (result.rowCount) await refreshBroadcastJob(result.rows[0].job_id);
-}
-
-export async function markBroadcastRecipientFailed(recipientId, error) {
-  const result = await query(
-    `UPDATE broadcast_recipients
-        SET status = 'failed', locked_at = NULL, last_error = LEFT($2, 500)
-      WHERE id = $1 AND status = 'sending'
-      RETURNING job_id`,
-    [recipientId, String(error || 'Telegram delivery failed')]
-  );
-  if (result.rowCount) await refreshBroadcastJob(result.rows[0].job_id);
-}
-
-async function refreshBroadcastJob(jobId) {
   await query(
-    `UPDATE broadcast_jobs j
+    `WITH updated AS (
+       UPDATE broadcast_recipients
+          SET status = 'sent', sent_at = CURRENT_TIMESTAMP, locked_at = NULL, last_error = NULL
+        WHERE id = $1 AND status = 'sending'
+        RETURNING job_id
+     )
+     UPDATE broadcast_jobs j
         SET sent_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'sent'),
             failed_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed'),
             status = CASE
-              WHEN EXISTS (
-                SELECT 1 FROM broadcast_recipients r
-                 WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')
-              ) THEN 'running'
-              WHEN EXISTS (
-                SELECT 1 FROM broadcast_recipients r
-                 WHERE r.job_id = j.id AND r.status = 'failed'
-              ) THEN 'completed_with_errors'
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN 'running'
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed') THEN 'completed_with_errors'
               ELSE 'completed'
             END,
             completed_at = CASE
-              WHEN EXISTS (
-                SELECT 1 FROM broadcast_recipients r
-                 WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')
-              ) THEN NULL
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN NULL
               ELSE COALESCE(j.completed_at, CURRENT_TIMESTAMP)
             END
-      WHERE j.id = $1`,
-    [jobId]
+      WHERE j.id IN (SELECT job_id FROM updated)`,
+    [recipientId]
+  );
+}
+
+export async function markBroadcastRecipientRetry(recipientId, { delaySeconds, error }) {
+  await query(
+    `WITH updated AS (
+       UPDATE broadcast_recipients
+          SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'pending' END,
+              next_attempt_at = CURRENT_TIMESTAMP + ($2 * INTERVAL '1 second'),
+              locked_at = NULL,
+              last_error = LEFT($4, 500)
+        WHERE id = $1 AND status = 'sending'
+        RETURNING job_id
+     )
+     UPDATE broadcast_jobs j
+        SET sent_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'sent'),
+            failed_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed'),
+            status = CASE
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN 'running'
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed') THEN 'completed_with_errors'
+              ELSE 'completed'
+            END,
+            completed_at = CASE
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN NULL
+              ELSE COALESCE(j.completed_at, CURRENT_TIMESTAMP)
+            END
+      WHERE j.id IN (SELECT job_id FROM updated)`,
+    [recipientId, Math.max(1, Math.min(3600, Number(delaySeconds) || 30)), MAX_ATTEMPTS, String(error || 'Telegram delivery failed')]
+  );
+}
+
+export async function markBroadcastRecipientFailed(recipientId, error) {
+  await query(
+    `WITH updated AS (
+       UPDATE broadcast_recipients
+          SET status = 'failed', locked_at = NULL, last_error = LEFT($2, 500)
+        WHERE id = $1 AND status = 'sending'
+        RETURNING job_id
+     )
+     UPDATE broadcast_jobs j
+        SET sent_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'sent'),
+            failed_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed'),
+            status = CASE
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN 'running'
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed') THEN 'completed_with_errors'
+              ELSE 'completed'
+            END,
+            completed_at = CASE
+              WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')) THEN NULL
+              ELSE COALESCE(j.completed_at, CURRENT_TIMESTAMP)
+            END
+      WHERE j.id IN (SELECT job_id FROM updated)`,
+    [recipientId, String(error || 'Telegram delivery failed')]
   );
 }
 
