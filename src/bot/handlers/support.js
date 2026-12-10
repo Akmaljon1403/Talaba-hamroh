@@ -1,6 +1,7 @@
 import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
 import { config } from '../../config/env.js';
+import { enqueueSupportMessage } from '../../db/queries/supportOutbox.js';
 import { getMainKeyboard, getCancelKeyboard } from '../keyboards/main.js';
 import {
   setWorkflowState,
@@ -75,10 +76,15 @@ async function getOrCreateConversation(ctx) {
 }
 
 function supportKeyboard(conversationId) {
-  return new InlineKeyboard()
-    .text('↩️ Javob yozish', `support_reply:${conversationId}`)
-    .text('✅ Suhbatni yopish', `support_close:${conversationId}`).row()
-    .text('📂 Suhbatni ochish', `support_view:${conversationId}`);
+  return {
+    inline_keyboard: [
+      [
+        { text: '↩️ Javob yozish', callback_data: `support_reply:${conversationId}` },
+        { text: '✅ Suhbatni yopish', callback_data: `support_close:${conversationId}` }
+      ],
+      [{ text: '📂 Suhbatni ochish', callback_data: `support_view:${conversationId}` }]
+    ]
+  };
 }
 
 async function getStudentDetails(conversation) {
@@ -107,54 +113,31 @@ function buildStudentProfile(conversation, details = {}) {
   return lines.join('\n');
 }
 
-async function sendAdminNotification(ctx, conversation, messageText, isNew = false) {
+async function buildAdminDeliveries(conversation, messageText, isNew = false) {
   const allAdminIds = config.adminIds;
-  if (!allAdminIds.length) return 0;
+  if (!allAdminIds.length) return [];
 
   const details = await getStudentDetails(conversation);
   const profile = buildStudentProfile(conversation, details);
   const title = isNew
     ? `🆘 <b>Yangi yordam so‘rovi #${conversation.id}</b>`
     : `💬 <b>Yordam suhbatida yangi xabar #${conversation.id}</b>`;
-  const body = `${title}\n\n${profile}\n\n<b>Talaba xabari:</b>\n${escapeSupportHtml(messageText)}`;
-  const preferred = conversation.assigned_admin_id
-    ? [Number(conversation.assigned_admin_id)]
-    : allAdminIds;
-  let delivered = 0;
+  const body = `${title}\\n\\n${profile}\\n\\n<b>Talaba xabari:</b>\\n${escapeSupportHtml(messageText)}`;
+  const assignedAdminId = conversation.assigned_admin_id
+    ? Number(conversation.assigned_admin_id)
+    : null;
+  const primaryIds = assignedAdminId ? [assignedAdminId] : allAdminIds;
+  const fallbackIds = assignedAdminId
+    ? allAdminIds.filter((adminId) => Number(adminId) !== assignedAdminId)
+    : [];
 
-  for (const adminId of preferred) {
-    try {
-      await ctx.api.sendMessage(adminId, body, {
-        parse_mode: 'HTML',
-        reply_markup: supportKeyboard(conversation.id)
-      });
-      delivered++;
-    } catch (error) {
-      console.warn(`[SUPPORT] Admin notification failed for adminId=${adminId}: ${error.message}`);
-    }
-  }
-
-  // If the assigned administrator cannot receive messages, release the assignment
-  // and let another configured administrator pick up the request.
-  if (!delivered && conversation.assigned_admin_id) {
-    await query(
-      'UPDATE support_conversations SET assigned_admin_id = NULL WHERE id = $1 AND status = \'open\'',
-      [conversation.id]
-    );
-    for (const adminId of allAdminIds) {
-      try {
-        await ctx.api.sendMessage(adminId, body, {
-          parse_mode: 'HTML',
-          reply_markup: supportKeyboard(conversation.id)
-        });
-        delivered++;
-      } catch (error) {
-        console.warn(`[SUPPORT] Fallback notification failed for adminId=${adminId}: ${error.message}`);
-      }
-    }
-  }
-
-  return delivered;
+  return primaryIds.map((recipientId) => ({
+    recipientId,
+    messageText: body,
+    parseMode: 'HTML',
+    replyMarkup: supportKeyboard(conversation.id),
+    fallbackRecipientIds: fallbackIds
+  }));
 }
 
 export async function handleSupportPrompt(ctx) {
