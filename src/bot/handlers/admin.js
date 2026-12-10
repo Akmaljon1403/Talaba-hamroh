@@ -14,6 +14,7 @@ export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
     const workflow = await getWorkflowState(ctx.from.id, 'admin');
     if (workflow?.scope === 'admin') await deleteWorkflowState(ctx.from.id, 'admin');
+    await deleteWorkflowState(ctx.from.id, 'admin_edit');
   }
 
   if (!ctx.isAdmin) {
@@ -153,6 +154,7 @@ export async function handleAdminBroadcastPrompt(ctx) {
 
   await deleteWorkflowState(ctx.from.id, 'support');
   await deleteWorkflowState(ctx.from.id, 'feedback');
+  await deleteWorkflowState(ctx.from.id, 'admin_edit');
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'broadcast' });
   const text = `📢 <b>Barcha talabalarga e'lon yuborish</b>\n\n` +
     `Yubormoqchi bo‘lgan e'lon matnini yozib yuboring.\n\n` +
@@ -202,6 +204,7 @@ export async function handleAdminAddBookPrompt(ctx) {
 
   await deleteWorkflowState(ctx.from.id, 'support');
   await deleteWorkflowState(ctx.from.id, 'feedback');
+  await deleteWorkflowState(ctx.from.id, 'admin_edit');
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_book' });
   const text = `➕ <b>Yangi Kitob Qo‘shish</b>\n\n` +
     `Kitob ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
@@ -220,6 +223,7 @@ export async function handleAdminAddTeacherPrompt(ctx) {
 
   await deleteWorkflowState(ctx.from.id, 'support');
   await deleteWorkflowState(ctx.from.id, 'feedback');
+  await deleteWorkflowState(ctx.from.id, 'admin_edit');
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_teacher' });
   const text = `👨‍🏫 <b>Yangi O‘qituvchi Qo‘shish</b>\n\n` +
     `O‘qituvchi ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
