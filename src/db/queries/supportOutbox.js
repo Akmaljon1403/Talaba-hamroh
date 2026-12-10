@@ -224,25 +224,12 @@ export async function markSupportDeliveryFailed(deliveryId, error) {
   }
 }
 
-export async function enqueueSupportNotification({ conversationId, recipientId, messageText }) {
-  const conversation = positiveId(conversationId, 'Yordam suhbati IDsi');
-  const recipient = positiveId(recipientId, 'Xabar qabul qiluvchi IDsi');
-  const body = String(messageText || '').trim();
-  if (!body || body.length > 3500) throw new Error('Yordam bildirishnomasi 1–3500 belgidan iborat bo‘lishi kerak.');
-
-  await query(
-    `INSERT INTO support_outbox (conversation_id, recipient_id, message_text)
-     VALUES ($1, $2, $3)`,
-    [conversation, recipient, body]
-  );
-}
-
-export async function closeSupportConversationAndQueueNotification(conversationId, messageText) {
+export async function closeSupportConversationAndQueueNotification(conversationId, messageText, poolOverride = null) {
   const conversation = positiveId(conversationId, 'Yordam suhbati IDsi');
   const body = String(messageText || '').trim();
   if (!body || body.length > 3500) throw new Error('Yopilish bildirishnomasi 1–3500 belgidan iborat bo‘lishi kerak.');
 
-  const pool = getPool();
+  const pool = poolOverride || getPool();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
