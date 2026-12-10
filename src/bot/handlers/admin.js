@@ -242,7 +242,10 @@ export async function handleAdminAddTeacherPrompt(ctx) {
 export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
-  if (!ctx.isAdmin) return false;
+  if (!ctx.isAdmin) {
+    if (ctx.workflowStates?.admin) await deleteWorkflowState(userId, 'admin');
+    return false;
+  }
   const persistedState = ctx.workflowStates?.admin || null;
   const state = persistedState?.scope === 'admin' ? persistedState : null;
   if (!state) return false;
