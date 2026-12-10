@@ -28,7 +28,7 @@ export async function processFeedbackMessage(ctx) {
   const messageText = ctx.message?.text;
 
   if (!userId || !messageText) return false;
-  const state = await getWorkflowState(userId, 'feedback');
+  const state = ctx.workflowStates ? ctx.workflowStates.feedback : await getWorkflowState(userId, 'feedback');
   if (!state || state.scope !== 'feedback') return false;
 
   if (messageText === '❌ Bekor qilish' || messageText === '/cancel') {
