@@ -1,7 +1,7 @@
 import { query } from '../pool.js';
 
 const DEFAULT_TTL_HOURS = 24;
-const VALID_SCOPES = new Set(['support', 'admin', 'general']);
+const VALID_SCOPES = new Set(['support', 'admin', 'feedback', 'general']);
 
 function validateUserId(userId) {
   const id = Number(userId);
