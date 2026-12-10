@@ -193,9 +193,7 @@ function requireAdmin(ctx) {
 export async function handleAdminEditData(ctx) {
   if (ctx.callbackQuery && ctx.from?.id) {
     await deleteWorkflowState(ctx.from.id, 'admin_edit');
-    await deleteWorkflowState(ctx.from.id, 'admin');
-    await deleteWorkflowState(ctx.from.id, 'support');
-    await deleteWorkflowState(ctx.from.id, 'feedback');
+    await deleteWorkflowState(ctx.from.id);
   }
   if (!requireAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
