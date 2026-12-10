@@ -40,8 +40,7 @@ import {
 } from './handlers/search.js';
 import {
   handleFeedbackPrompt,
-  processFeedbackMessage,
-  feedbackStates
+  processFeedbackMessage
 } from './handlers/feedback.js';
 import {
   handleAdminPanel,
@@ -149,10 +148,7 @@ export function createBot(token = config.botToken) {
   bot.hears('💡 Talaba xizmatlari', handleServices);
   bot.hears('🔍 Qidiruv', handleSearchPrompt);
   bot.hears('✍️ Fikr bildirish', handleFeedbackPrompt);
-  bot.hears('🆘 Administratordan yordam', async (ctx) => {
-    if (ctx.from?.id) feedbackStates.delete(ctx.from.id);
-    await handleSupportPrompt(ctx);
-  });
+  bot.hears('🆘 Administratordan yordam', handleSupportPrompt);
   bot.hears('⚙️ Admin boshqaruvi', handleAdminPanel);
   bot.hears('❌ Bekor qilish', async (ctx) => {
     if (await processAdminInput(ctx)) return;
@@ -287,11 +283,9 @@ export function createBot(token = config.botToken) {
     const supportHandled = await processSupportMessage(ctx);
     if (supportHandled) return;
 
-    // Check if in feedback mode
-    if (feedbackStates.has(userId)) {
-      const handled = await processFeedbackMessage(ctx);
-      if (handled) return;
-    }
+    // Feedback input state is persisted in PostgreSQL and expires automatically.
+    const feedbackHandled = await processFeedbackMessage(ctx);
+    if (feedbackHandled) return;
 
     // Default: treat as search query!
     await executeSearch(ctx, ctx.message.text);
