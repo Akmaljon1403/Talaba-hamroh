@@ -76,7 +76,7 @@ export async function deleteWorkflowState(userId, scope = null) {
 export async function deleteSupportWorkflowStatesForConversation(userId, conversationId) {
   const id = validateUserId(userId);
   const conversation = String(conversationId);
-  if (!/^\\d+$/.test(conversation)) {
+  if (!/^\d+$/.test(conversation)) {
     throw new Error('Yordam suhbati IDsi noto‘g‘ri.');
   }
 
