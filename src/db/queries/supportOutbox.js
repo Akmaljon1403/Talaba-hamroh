@@ -35,6 +35,10 @@ export async function enqueueSupportMessage({
       [conversation, senderRole, sender, body]
     );
     const supportMessageId = messageResult.rows[0].id;
+    await client.query(
+      'UPDATE support_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1',
+      [conversation]
+    );
 
     for (const delivery of deliveries) {
       const recipientId = positiveId(delivery.recipientId, 'Xabar qabul qiluvchi IDsi');
