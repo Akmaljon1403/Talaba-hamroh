@@ -21,7 +21,7 @@ The most important improvement areas are durable user workflows, reliable outbou
 
 ### P1 — Reliability and correctness
 
-4. **Ephemeral conversation states.** Support, feedback, and administrator input modes (broadcast, add-book, and add-teacher) are now stored in PostgreSQL with a 24-hour expiry, and workflow scopes are independent per user. Admin edit state still uses an in-memory `Map` and remains restart-sensitive. Move that remaining workflow to persistence and test expiry/recovery.
+4. **Ephemeral conversation states.** Support, feedback, administrator input (broadcast, add-book, add-teacher), and administrator data-edit field state are now stored in PostgreSQL with a 24-hour expiry. Workflow scopes are independently addressable per user, and input prompts clear conflicting modes. The reviewed text-entry workflows no longer depend on process-local `Map`/`Set` state.
 5. **Support delivery.** Student messages and administrator replies are now inserted into the conversation history together with durable outbox deliveries in one PostgreSQL transaction. A worker retries transient Telegram failures and resumes after restarts. The narrow crash window after Telegram accepts a message but before the outbox marks it sent can still produce a duplicate; exactly-once delivery is not claimed. Conversation-close notifications remain best-effort.
 6. **Admin notification delivery.** Support notifications now use the durable outbox with bounded retries, per-recipient status, and fallback administrator recipients when an assigned administrator cannot receive a notification. Close notifications remain best-effort.
 7. **Search failures can look like empty results.** The search handler catches each database search failure and substitutes an empty array. A database outage can therefore be presented as “no results” rather than a service error. Track failed search branches, distinguish “no match” from “search unavailable”, and log a correlation identifier.
@@ -88,7 +88,7 @@ The following hardening changes have been implemented on the audit branch:
 
 **Verification:** GitHub Actions run for commit `b1e11238e5e3b2c3bd07daecda39e7d15d11c105` completed successfully. This verifies the repository's automated test suite on that commit; it does not replace production database or Render verification.
 
-Remaining high-priority work includes durable admin-edit state, broadcast cancellation and operational monitoring, and a production data inventory for safe legacy seed repair.
+Remaining high-priority work includes broadcast cancellation and operational monitoring, and a production data inventory for safe legacy seed repair.
 
 
 ### Additional database hardening completed
@@ -154,3 +154,6 @@ The outbox is at-least-once: a crash after Telegram accepts a message but before
 
 
 Feedback composition now uses the durable `feedback` workflow scope rather than a process-local `Set`. Starting a support or administrator input flow replaces the conflicting active input mode, while the database keeps each scope independently addressable. The feedback state also expires after 24 hours.
+
+
+Administrator data-edit field selection now uses the durable `admin_edit` workflow scope. The edit target (entity, record ID, and field key) survives a restart; successful save, cancellation, or navigation clears the state. Entering another text-entry mode clears the conflicting workflow state.
