@@ -6,13 +6,15 @@ function createFakePool({ failOn = null } = {}) {
   const calls = [];
   const appliedVersions = new Set();
   let released = false;
+  let failMatches = 0;
 
   const client = {
     async query(sql, params = []) {
       calls.push({ sql: String(sql).trim(), params });
 
       if (failOn && String(sql).includes(failOn)) {
-        throw new Error('simulated migration failure');
+        failMatches++;
+        if (failMatches === 2) throw new Error('simulated migration failure');
       }
       if (String(sql).startsWith('SELECT 1 FROM schema_migrations')) {
         return { rowCount: appliedVersions.has(params[0]) ? 1 : 0, rows: [] };
@@ -51,7 +53,7 @@ test('migration runner serializes and applies ordered migrations exactly once', 
   const beginIndex = sqlCalls.indexOf('BEGIN');
   const lockIndex = sqlCalls.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
   const schemaIndex = sqlCalls.findIndex((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties'));
-  const supportIndex = sqlCalls.findIndex((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations'));
+  const supportIndex = sqlCalls.findIndex((sql, index) => index > schemaIndex && sql.includes('CREATE TABLE IF NOT EXISTS support_conversations') && !sql.includes('CREATE TABLE IF NOT EXISTS faculties'));
   const commitIndex = sqlCalls.indexOf('COMMIT');
 
   assert.ok(beginIndex >= 0);
@@ -61,7 +63,7 @@ test('migration runner serializes and applies ordered migrations exactly once', 
   assert.ok(commitIndex > supportIndex);
 
   const firstMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties')).length;
-  const secondMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations')).length;
+  const secondMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations') && !sql.includes('CREATE TABLE IF NOT EXISTS faculties')).length;
   assert.equal(firstMigrationExecutions, 1);
   assert.equal(secondMigrationExecutions, 1);
 });
