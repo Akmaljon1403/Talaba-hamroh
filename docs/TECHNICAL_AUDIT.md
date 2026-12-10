@@ -70,3 +70,22 @@ Do not run destructive migrations, delete or rewrite production data, rotate cre
 ## Audit limitations
 
 This report is based on repository files retrieved during the audit. It does not certify the live deployment, Neon backup configuration, Render service state, actual environment-variable values, production data quality, or Telegram delivery behavior. Those require authorized runtime/provider inspection.
+
+
+## Remediation progress
+
+The following initial hardening changes have been implemented on the audit branch:
+
+- Strict parsing and startup validation for administrator Telegram IDs, including malformed, duplicate, non-positive, and unsafe integer values.
+- Strict validation of the configured HTTP port range.
+- Search now distinguishes a complete database/search outage from a genuine empty result and reports partial search degradation honestly.
+- Search result URLs are restricted to valid HTTP(S) links without embedded credentials.
+- Dynamic search-result text fields are escaped before inclusion in Telegram HTML output.
+- PostgreSQL advisory transaction locking serializes concurrent startup migrations across overlapping Render instances.
+- Duplicate GitHub Actions workflows were consolidated into one lockfile-based Node.js CI workflow.
+- Render installs dependencies with `npm ci`.
+- Added focused tests for configuration parsing, search result aggregation, and URL validation.
+
+**Verification:** GitHub Actions run for commit `b1e11238e5e3b2c3bd07daecda39e7d15d11c105` completed successfully. This verifies the repository's automated test suite on that commit; it does not replace production database or Render verification.
+
+Remaining high-priority work includes durable workflow state, transactional support-message delivery/outbox, resumable broadcast jobs, migration file/version organization, and idempotent seed repair.
