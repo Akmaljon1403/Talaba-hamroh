@@ -73,7 +73,6 @@ import {
   processSupportMessage,
   cancelSupportMode
 } from './handlers/support.js';
-import { startBroadcastWorker } from './workers/broadcastWorker.js';
 
 export function createBot(token = config.botToken) {
   if (!token) {
@@ -296,9 +295,6 @@ export function createBot(token = config.botToken) {
     // Default: treat as search query!
     await executeSearch(ctx, ctx.message.text);
   });
-
-  // PostgreSQL-backed queue worker resumes pending broadcasts after restarts.
-  bot.broadcastWorkerStop = startBroadcastWorker(bot.api);
 
   return bot;
 }
