@@ -12,7 +12,7 @@ import { escapeHtml } from '../utils/formatters.js';
 
 export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
-    const workflow = await getWorkflowState(ctx.from.id, 'admin');
+    const workflow = ctx.workflowStates ? ctx.workflowStates.admin : await getWorkflowState(ctx.from.id, 'admin');
     if (workflow?.scope === 'admin') await deleteWorkflowState(ctx.from.id, 'admin');
     await deleteWorkflowState(ctx.from.id, 'admin_edit');
     await deleteWorkflowState(ctx.from.id, 'support');
@@ -243,7 +243,7 @@ export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
   if (!ctx.isAdmin) return false;
-  const persistedState = await getWorkflowState(userId, 'admin');
+  const persistedState = ctx.workflowStates?.admin || null;
   const state = persistedState?.scope === 'admin' ? persistedState : null;
   if (!state) return false;
 
