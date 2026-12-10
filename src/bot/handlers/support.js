@@ -122,7 +122,7 @@ async function buildAdminDeliveries(conversation, messageText, isNew = false) {
   const title = isNew
     ? `🆘 <b>Yangi yordam so‘rovi #${conversation.id}</b>`
     : `💬 <b>Yordam suhbatida yangi xabar #${conversation.id}</b>`;
-  const body = `${title}\\n\\n${profile}\\n\\n<b>Talaba xabari:</b>\\n${escapeSupportHtml(messageText)}`;
+  const body = `${title}\n\n${profile}\n\n<b>Talaba xabari:</b>\n${escapeSupportHtml(messageText)}`;
   const assignedAdminId = conversation.assigned_admin_id
     ? Number(conversation.assigned_admin_id)
     : null;
@@ -374,7 +374,7 @@ export async function processSupportMessage(ctx) {
         messageText,
         deliveries: [{
           recipientId: claim.rows[0].user_id,
-          messageText: `📩 <b>Administrator javobi:</b>\\n\\n${escapeSupportHtml(messageText)}`,
+          messageText: `📩 <b>Administrator javobi:</b>\n\n${escapeSupportHtml(messageText)}`,
           parseMode: 'HTML'
         }]
       });
@@ -412,7 +412,7 @@ export async function processSupportMessage(ctx) {
         deliveries
       });
       await ctx.reply(
-        '✅ <b>Xabaringiz saqlandi va administratorlarga yetkazish navbatiga qo‘yildi.</b>\\n\\nJavob shu bot orqali keladi. Administratorning shaxsiy akkaunti sizga ko‘rsatilmaydi. Suhbatni davom ettirish uchun shu oynaga yozing.',
+        '✅ <b>Xabaringiz saqlandi va administratorlarga yetkazish navbatiga qo‘yildi.</b>\n\nJavob shu bot orqali keladi. Administratorning shaxsiy akkaunti sizga ko‘rsatilmaydi. Suhbatni davom ettirish uchun shu oynaga yozing.',
         { parse_mode: 'HTML' }
       );
     } catch (error) {
