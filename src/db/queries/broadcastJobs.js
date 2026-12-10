@@ -59,16 +59,20 @@ export async function createBroadcastJob({ createdBy, messageText }) {
 }
 
 export async function claimNextBroadcastRecipient() {
-  await query(
+  const expired = await query(
     `UPDATE broadcast_recipients
         SET status = 'failed',
             locked_at = NULL,
             last_error = COALESCE(last_error, 'Worker lease expired after maximum attempts')
       WHERE status = 'sending'
         AND locked_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
-        AND attempts >= $1`,
+        AND attempts >= $1
+      RETURNING job_id`,
     [MAX_ATTEMPTS]
   );
+  for (const jobId of new Set(expired.rows.map((row) => row.job_id))) {
+    await refreshBroadcastJob(jobId);
+  }
 
   const result = await query(
     `WITH candidate AS (
