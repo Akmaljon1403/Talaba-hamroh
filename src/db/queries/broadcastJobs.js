@@ -109,10 +109,11 @@ export async function markBroadcastRecipientSent(recipientId) {
   const result = await query(
     `UPDATE broadcast_recipients
         SET status = 'sent', sent_at = CURRENT_TIMESTAMP, locked_at = NULL, last_error = NULL
-      WHERE id = $1 AND status = 'sending'`,
+      WHERE id = $1 AND status = 'sending'
+      RETURNING job_id`,
     [recipientId]
   );
-  if (result.rowCount) await refreshBroadcastJob(result.rows[0]?.job_id);
+  if (result.rowCount) await refreshBroadcastJob(result.rows[0].job_id);
 }
 
 export async function markBroadcastRecipientRetry(recipientId, { delaySeconds, error }) {
