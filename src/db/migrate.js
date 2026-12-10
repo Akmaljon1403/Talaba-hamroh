@@ -11,8 +11,8 @@ const MIGRATIONS = [
   { version: '002_support_conversations', file: path.join('migrations', '002_support_conversations.sql') }
 ];
 
-export async function runMigrations() {
-  const pool = getPool();
+export async function runMigrations(poolOverride = null) {
+  const pool = poolOverride || getPool();
   const client = await pool.connect();
 
   try {
