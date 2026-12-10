@@ -129,3 +129,13 @@ This improves workflow continuity but does **not** yet make Telegram delivery ex
 
 
 Workflow states now use a composite `(user_id, scope)` key. This prevents a student support conversation and an administrator broadcast draft from overwriting each other when the same Telegram account participates in both roles. Migration `005_scoped_workflow_states` upgrades existing rows by deriving the scope from their stored JSON state.
+
+
+### Latest automated verification
+
+- GitHub Actions run `48629239268` on commit `9dd86b3d8d38563429fb1e6e756ea73b3459eead` completed successfully.
+- Repository-wide `node --check` passed for JavaScript files under `src/` and `tests/`.
+- `npm test`: **49 passed, 0 failed**.
+- Dependency installation via `npm ci` completed and the audit reported zero vulnerabilities for the installed dependency tree in this CI run.
+
+This verification covers syntax and automated tests only. PostgreSQL migration execution against a real Neon database, Telegram delivery under production conditions, and Render deployment have not been performed.
