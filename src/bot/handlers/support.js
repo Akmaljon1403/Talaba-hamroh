@@ -110,7 +110,7 @@ function buildStudentProfile(conversation, details = {}) {
   if (details.faculty_name) lines.push(`Fakultet: ${escapeSupportHtml(details.faculty_name)}`);
   if (details.course) lines.push(`Kurs: ${escapeSupportHtml(details.course)}`);
   if (details.group_name) lines.push(`Guruh: ${escapeSupportHtml(details.group_name)}`);
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 function buildStudentProfileText(conversation, details = {}) {
@@ -125,7 +125,7 @@ function buildStudentProfileText(conversation, details = {}) {
   if (details.faculty_name) lines.push(`Fakultet: ${details.faculty_name}`);
   if (details.course) lines.push(`Kurs: ${details.course}`);
   if (details.group_name) lines.push(`Guruh: ${details.group_name}`);
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 async function buildAdminDeliveries(conversation, messageText, isNew = false) {
