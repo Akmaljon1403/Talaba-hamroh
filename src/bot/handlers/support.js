@@ -280,6 +280,7 @@ export async function handleSupportReply(ctx, conversationId) {
 
   // Only one text-entry workflow is active per administrator at a time.
   await deleteWorkflowState(ctx.from.id, 'admin');
+  await deleteWorkflowState(ctx.from.id, 'admin_edit');
   await deleteWorkflowState(ctx.from.id, 'feedback');
   await setWorkflowState(ctx.from.id, { scope: 'support', mode: 'admin_reply', conversationId: Number(conversationId) });
   await ctx.answerCallbackQuery();
