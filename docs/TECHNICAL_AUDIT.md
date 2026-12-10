@@ -88,7 +88,7 @@ The following hardening changes have been implemented on the audit branch:
 
 **Verification:** GitHub Actions run for commit `b1e11238e5e3b2c3bd07daecda39e7d15d11c105` completed successfully. This verifies the repository's automated test suite on that commit; it does not replace production database or Render verification.
 
-Remaining high-priority work includes durable feedback/admin input workflows, transactional support-message delivery/outbox, resumable broadcast jobs, and a production data inventory for safe legacy seed repair.
+Remaining high-priority work includes durable feedback/admin-edit workflows, transactional support-message delivery/outbox, broadcast cancellation and operational monitoring, and a production data inventory for safe legacy seed repair.
 
 
 ### Additional database hardening completed
@@ -111,3 +111,18 @@ The migration and seed changes are additive and do not run against the productio
 - Migration tests now cover the third migration and its ordering. CI is being checked against the final support-state changes.
 
 This improves workflow continuity but does **not** yet make Telegram delivery exactly-once. Support outbound delivery ordering/outbox and durable broadcast jobs remain separate follow-up work.
+
+
+### Durable broadcast queue
+
+- Added migration `004_durable_broadcast_jobs` with `broadcast_jobs` and `broadcast_recipients`. A broadcast and its recipient snapshot are created in one PostgreSQL transaction together with the corresponding announcement record.
+- The admin broadcast input mode is now persisted in the existing workflow-state table, so a bot restart no longer discards an administrator's draft prompt.
+- Broadcast delivery runs through a PostgreSQL-backed worker. Each recipient has an independent state, attempt count, retry timestamp, lease timestamp, and last error. The queue resumes pending and expired in-progress work after process restarts.
+- Recipient claiming uses row-level locking with `FOR UPDATE SKIP LOCKED`; a PostgreSQL advisory session lock elects one worker leader across overlapping Render instances. A waiting instance retries leadership acquisition, so a zero-downtime deploy does not permanently disable the worker.
+- Delivery is rate-limited to approximately 20 messages per second. Telegram 429 responses honor `retry_after`; network and 5xx failures use bounded exponential backoff; permanent recipient errors are recorded without stopping the entire broadcast.
+- Added an administrator view for the latest five broadcast jobs, including delivered and failed counts. Empty-recipient jobs complete immediately.
+- Added unit tests for Telegram error classification and retry-delay behavior, plus migration-order coverage for migration 004.
+
+**Delivery semantics:** this is a durable *at-least-once* queue, not exactly-once delivery. If Telegram accepts a message but the process stops before PostgreSQL records the success, that recipient may receive a duplicate when the lease expires and the item is retried. The Telegram send API does not provide a general idempotency key to eliminate this narrow failure window.
+
+**Operational limitation:** the queue is processed by the existing web service to avoid adding a paid Render worker. Its throughput is intentionally conservative. A very large broadcast can take time, and the status screen should be used to monitor completion. No production migration or live broadcast was executed during this work.
