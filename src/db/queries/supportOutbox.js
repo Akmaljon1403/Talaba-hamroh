@@ -236,3 +236,51 @@ export async function enqueueSupportNotification({ conversationId, recipientId, 
     [conversation, recipient, body]
   );
 }
+
+export async function closeSupportConversationAndQueueNotification(conversationId, messageText) {
+  const conversation = positiveId(conversationId, 'Yordam suhbati IDsi');
+  const body = String(messageText || '').trim();
+  if (!body || body.length > 3500) throw new Error('Yopilish bildirishnomasi 1–3500 belgidan iborat bo‘lishi kerak.');
+
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const closed = await client.query(
+      `UPDATE support_conversations
+          SET status = 'closed', closed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1 AND status = 'open'
+        RETURNING user_id`,
+      [conversation]
+    );
+    if (!closed.rowCount) {
+      await client.query('COMMIT');
+      return null;
+    }
+
+    const userId = closed.rows[0].user_id;
+    await client.query(
+      `DELETE FROM user_workflow_states
+        WHERE (user_id = $1 AND scope = 'support' AND state->>'mode' = 'user')
+           OR (scope = 'support'
+               AND state->>'mode' = 'admin_reply'
+               AND state->>'conversationId' = $2)`,
+      [userId, String(conversation)]
+    );
+    await client.query(
+      `INSERT INTO support_outbox (conversation_id, recipient_id, message_text)
+       VALUES ($1, $2, $3)`,
+      [conversation, userId, body]
+    );
+
+    await client.query('COMMIT');
+    return { userId };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) {
+      console.error('[SUPPORT OUTBOX] Close transaction rollback failed:', rollbackError.message);
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
