@@ -45,7 +45,8 @@ test('migration runner serializes and applies ordered migrations exactly once', 
   assert.deepEqual(first, { success: true });
   assert.deepEqual([...fake.appliedVersions], [
     '001_initial_schema',
-    '002_support_conversations'
+    '002_support_conversations',
+    '003_durable_workflow_states'
   ]);
   assert.equal(fake.released, true);
 
@@ -53,29 +54,32 @@ test('migration runner serializes and applies ordered migrations exactly once', 
   const beginIndex = sqlCalls.indexOf('BEGIN');
   const lockIndex = sqlCalls.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
   const schemaIndex = sqlCalls.findIndex((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties'));
-  const supportVersionInsertIndex = fake.calls.findIndex((call) =>
-    call.sql.startsWith('INSERT INTO schema_migrations') && call.params[0] === '002_support_conversations'
+  const workflowVersionInsertIndex = fake.calls.findIndex((call) =>
+    call.sql.startsWith('INSERT INTO schema_migrations') && call.params[0] === '003_durable_workflow_states'
   );
   const commitIndex = sqlCalls.indexOf('COMMIT');
 
   assert.ok(beginIndex >= 0);
   assert.ok(lockIndex > beginIndex);
   assert.ok(schemaIndex > lockIndex);
-  assert.ok(supportVersionInsertIndex > schemaIndex);
-  assert.ok(commitIndex > supportVersionInsertIndex);
+  assert.ok(workflowVersionInsertIndex > schemaIndex);
+  assert.ok(commitIndex > workflowVersionInsertIndex);
 
   const firstMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties')).length;
   const supportSchemaExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations')).length;
+  const workflowSchemaExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS user_workflow_states')).length;
   assert.equal(firstMigrationExecutions, 1);
   // The initial schema contains these tables for fresh installs, and migration 002
   // repeats the idempotent DDL to upgrade databases created before support was added.
   assert.equal(supportSchemaExecutions, 2);
+  assert.equal(workflowSchemaExecutions, 1);
 });
 
 test('migration runner skips already applied versions', async () => {
   const fake = createFakePool();
   fake.appliedVersions.add('001_initial_schema');
   fake.appliedVersions.add('002_support_conversations');
+  fake.appliedVersions.add('003_durable_workflow_states');
 
   const result = await runMigrations(fake.pool);
   assert.deepEqual(result, { success: true });
