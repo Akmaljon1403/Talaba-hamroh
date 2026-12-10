@@ -326,7 +326,7 @@ export async function handleSupportClose(ctx, conversationId) {
 export async function cancelSupportMode(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
-  const state = await getWorkflowState(userId, 'support');
+  const state = ctx.workflowStates ? ctx.workflowStates.support : await getWorkflowState(userId, 'support');
   if (!state || state.scope !== 'support') return false;
   await deleteWorkflowState(userId, 'support');
   const message = state.mode === 'admin_reply'
@@ -338,7 +338,7 @@ export async function cancelSupportMode(ctx) {
 
 export async function processSupportMessage(ctx) {
   const userId = ctx.from?.id;
-  const storedState = userId ? await getWorkflowState(userId, 'support') : null;
+  const storedState = userId ? (ctx.workflowStates ? ctx.workflowStates.support : await getWorkflowState(userId, 'support')) : null;
   const state = storedState?.scope === 'support' ? storedState : null;
   if (!state) return false;
 
