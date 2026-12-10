@@ -102,14 +102,14 @@ function buildStudentProfile(conversation, details = {}) {
   const name = getUserName(conversation);
   const username = conversation.username ? '@' + conversation.username : 'username ko‘rsatilmagan';
   const lines = [
-    '👤 <b>Talaba ma’lumotlari</b>',
-    `Ism: ${escapeSupportHtml(name)}`,
-    `Username: ${escapeSupportHtml(username)}`,
-    `Telegram ID: <code>${conversation.user_id}</code>`
+    '👤 Talaba ma’lumotlari',
+    `Ism: ${name}`,
+    `Username: ${username}`,
+    `Telegram ID: ${conversation.user_id}`
   ];
-  if (details.faculty_name) lines.push(`Fakultet: ${escapeSupportHtml(details.faculty_name)}`);
-  if (details.course) lines.push(`Kurs: ${escapeSupportHtml(details.course)}`);
-  if (details.group_name) lines.push(`Guruh: ${escapeSupportHtml(details.group_name)}`);
+  if (details.faculty_name) lines.push(`Fakultet: ${details.faculty_name}`);
+  if (details.course) lines.push(`Kurs: ${details.course}`);
+  if (details.group_name) lines.push(`Guruh: ${details.group_name}`);
   return lines.join('\n');
 }
 
@@ -120,9 +120,9 @@ async function buildAdminDeliveries(conversation, messageText, isNew = false) {
   const details = await getStudentDetails(conversation);
   const profile = buildStudentProfile(conversation, details);
   const title = isNew
-    ? `🆘 <b>Yangi yordam so‘rovi #${conversation.id}</b>`
-    : `💬 <b>Yordam suhbatida yangi xabar #${conversation.id}</b>`;
-  const body = `${title}\n\n${profile}\n\n<b>Talaba xabari:</b>\n${escapeSupportHtml(messageText)}`;
+    ? `🆘 Yangi yordam so‘rovi #${conversation.id}`
+    : `💬 Yordam suhbatida yangi xabar #${conversation.id}`;
+  const body = `${title}\n\n${profile}\n\nTalaba xabari:\n${messageText}`;
   const assignedAdminId = conversation.assigned_admin_id
     ? Number(conversation.assigned_admin_id)
     : null;
@@ -134,7 +134,6 @@ async function buildAdminDeliveries(conversation, messageText, isNew = false) {
   return primaryIds.map((recipientId) => ({
     recipientId,
     messageText: body,
-    parseMode: 'HTML',
     replyMarkup: supportKeyboard(conversation.id),
     fallbackRecipientIds: fallbackIds
   }));
@@ -374,8 +373,7 @@ export async function processSupportMessage(ctx) {
         messageText,
         deliveries: [{
           recipientId: claim.rows[0].user_id,
-          messageText: `📩 <b>Administrator javobi:</b>\n\n${escapeSupportHtml(messageText)}`,
-          parseMode: 'HTML'
+          messageText: `📩 Administrator javobi:\n\n${messageText}`,
         }]
       });
       await ctx.reply('✅ Javob saqlandi va talabaga yetkazish navbatiga qo‘yildi. Bot xabarni avtomatik yuboradi.');
