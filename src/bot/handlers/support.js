@@ -403,23 +403,18 @@ export async function processSupportMessage(ctx) {
 
     try {
       const { conversation, created } = await getOrCreateConversation(ctx);
-      await query(
-        `INSERT INTO support_messages (conversation_id, sender_role, sender_id, message_text)
-         VALUES ($1, 'user', $2, $3)`,
-        [conversation.id, userId, messageText]
+      const deliveries = await buildAdminDeliveries(conversation, messageText, created);
+      await enqueueSupportMessage({
+        conversationId: conversation.id,
+        senderRole: 'user',
+        senderId: userId,
+        messageText,
+        deliveries
+      });
+      await ctx.reply(
+        '✅ <b>Xabaringiz saqlandi va administratorlarga yetkazish navbatiga qo‘yildi.</b>\\n\\nJavob shu bot orqali keladi. Administratorning shaxsiy akkaunti sizga ko‘rsatilmaydi. Suhbatni davom ettirish uchun shu oynaga yozing.',
+        { parse_mode: 'HTML' }
       );
-      const delivered = await sendAdminNotification(ctx, conversation, messageText, created);
-      if (delivered > 0) {
-        await ctx.reply(
-          '✅ <b>Xabaringiz administratorga yetkazildi.</b>\n\nJavob shu bot orqali keladi. Administratorning shaxsiy akkaunti sizga ko‘rsatilmaydi. Suhbatni davom ettirish uchun shu oynaga yozing.',
-          { parse_mode: 'HTML' }
-        );
-      } else {
-        await ctx.reply(
-          '⚠️ Xabaringiz saqlandi, lekin administratorlarga bildirishnoma yetkazilmadi. Administratorlar botni kamida bir marta ochib /start bosgan bo‘lishi kerak. Keyinroq qayta xabar yuboring.',
-          { parse_mode: 'HTML' }
-        );
-      }
     } catch (error) {
       console.error('[SUPPORT] Failed to process student message:', error.message);
       await ctx.reply('Yordam xabarini yuborishda xatolik yuz berdi. Iltimos, qayta urinib ko‘ring.');
