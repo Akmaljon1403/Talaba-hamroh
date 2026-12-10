@@ -349,6 +349,12 @@ export async function processSupportMessage(ctx) {
   }
 
   if (state.mode === 'admin_reply') {
+    if (!ctx.isAdmin) {
+      await deleteWorkflowState(userId);
+      await ctx.reply('⛔️ Admin ruxsati topilmadi. Javob yozish rejimi bekor qilindi.');
+      return true;
+    }
+
     let messageText;
     try {
       messageText = sanitizeSupportMessage(rawText, ADMIN_REPLY_MAX_LENGTH);
