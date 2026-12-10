@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enqueueSupportMessage } from '../src/db/queries/supportOutbox.js';
+import {
+  enqueueSupportMessage,
+  closeSupportConversationAndQueueNotification
+} from '../src/db/queries/supportOutbox.js';
 
 function createFakePool({ failOn = null } = {}) {
   const calls = [];
@@ -12,6 +15,9 @@ function createFakePool({ failOn = null } = {}) {
       if (failOn && text.includes(failOn)) throw new Error('simulated outbox failure');
       if (text.startsWith('INSERT INTO support_messages')) {
         return { rowCount: 1, rows: [{ id: 77 }] };
+      }
+      if (text.startsWith('UPDATE support_conversations')) {
+        return { rowCount: 1, rows: [{ user_id: 345 }] };
       }
       if (text.startsWith('INSERT INTO support_outbox')) {
         return { rowCount: 1, rows: [] };
@@ -79,4 +85,22 @@ test('support outbox rejects invalid roles, recipients, and oversized messages b
   );
   assert.equal(fake.calls.length, 0);
   assert.equal(fake.released, false);
+});
+
+test('closing a support conversation and queuing its notification are atomic', async () => {
+  const fake = createFakePool();
+  const result = await closeSupportConversationAndQueueNotification(
+    12,
+    'Suhbat yakunlandi.',
+    fake.pool
+  );
+
+  assert.deepEqual(result, { userId: 345 });
+  const sql = fake.calls.map((call) => call.sql);
+  assert.equal(sql[0], 'BEGIN');
+  assert.ok(sql.some((statement) => statement.startsWith('UPDATE support_conversations')));
+  assert.ok(sql.some((statement) => statement.startsWith('DELETE FROM user_workflow_states')));
+  assert.ok(sql.some((statement) => statement.startsWith('INSERT INTO support_outbox')));
+  assert.equal(sql.at(-1), 'COMMIT');
+  assert.equal(fake.released, true);
 });
