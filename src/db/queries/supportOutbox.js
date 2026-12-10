@@ -79,17 +79,64 @@ export async function enqueueSupportMessage({
   }
 }
 
+async function queueFallbackDeliveries(client, row) {
+  const fallbackIds = Array.isArray(row.fallback_recipient_ids) ? row.fallback_recipient_ids : [];
+  let queued = 0;
+  for (const recipientId of fallbackIds) {
+    const inserted = await client.query(
+      `INSERT INTO support_outbox
+         (conversation_id, support_message_id, recipient_id, message_text, parse_mode, reply_markup)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       ON CONFLICT (support_message_id, recipient_id) DO NOTHING`,
+      [row.conversation_id, row.support_message_id, recipientId, row.message_text, row.parse_mode, row.reply_markup ? JSON.stringify(row.reply_markup) : null]
+    );
+    queued += inserted.rowCount;
+  }
+  return queued;
+}
+
+async function recoverExpiredSupportDeliveries() {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const expired = await client.query(
+      `SELECT id, conversation_id, support_message_id, message_text, parse_mode, reply_markup, fallback_recipient_ids
+         FROM support_outbox
+        WHERE status = 'sending'
+          AND locked_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
+          AND attempts >= $1
+        FOR UPDATE SKIP LOCKED`,
+      [MAX_ATTEMPTS]
+    );
+
+    let recovered = 0;
+    for (const row of expired.rows) {
+      await client.query(
+        `UPDATE support_outbox
+            SET status = 'failed',
+                locked_at = NULL,
+                last_error = COALESCE(last_error, 'Worker lease expired after maximum attempts')
+          WHERE id = $1`,
+        [row.id]
+      );
+      recovered += await queueFallbackDeliveries(client, row);
+    }
+
+    await client.query('COMMIT');
+    return recovered;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) {
+      console.error('[SUPPORT OUTBOX] Recovery rollback failed:', rollbackError.message);
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function claimNextSupportDelivery() {
-  await query(
-    `UPDATE support_outbox
-        SET status = 'failed',
-            locked_at = NULL,
-            last_error = COALESCE(last_error, 'Worker lease expired after maximum attempts')
-      WHERE status = 'sending'
-        AND locked_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
-        AND attempts >= $1`,
-    [MAX_ATTEMPTS]
-  );
+  await recoverExpiredSupportDeliveries();
 
   const result = await query(
     `WITH candidate AS (
@@ -163,18 +210,7 @@ export async function markSupportDeliveryFailed(deliveryId, error) {
       [deliveryId, String(error || 'Telegram delivery failed')]
     );
 
-    const fallbackIds = Array.isArray(row.fallback_recipient_ids) ? row.fallback_recipient_ids : [];
-    let fallbackQueued = 0;
-    for (const recipientId of fallbackIds) {
-      const inserted = await client.query(
-        `INSERT INTO support_outbox
-           (conversation_id, support_message_id, recipient_id, message_text, parse_mode, reply_markup)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb)
-         ON CONFLICT (support_message_id, recipient_id) DO NOTHING`,
-        [row.conversation_id, row.support_message_id, recipientId, row.message_text, row.parse_mode, row.reply_markup ? JSON.stringify(row.reply_markup) : null]
-      );
-      fallbackQueued += inserted.rowCount;
-    }
+    const fallbackQueued = await queueFallbackDeliveries(client, row);
 
     await client.query('COMMIT');
     return { failed: true, fallbackQueued };
