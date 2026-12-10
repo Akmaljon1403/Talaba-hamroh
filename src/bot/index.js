@@ -131,12 +131,7 @@ export function createBot(token = config.botToken) {
   // Load all active text-entry modes in one query instead of querying each handler separately.
   bot.use(async (ctx, next) => {
     if (ctx.from?.id && ctx.message?.text !== undefined) {
-      try {
-        ctx.workflowStates = await getActiveWorkflowStates(ctx.from.id);
-      } catch (error) {
-        console.error('[WORKFLOW STATE] Could not load active states:', error.message);
-        ctx.workflowStates = {};
-      }
+      ctx.workflowStates = await getActiveWorkflowStates(ctx.from.id);
     }
     await next();
   });
