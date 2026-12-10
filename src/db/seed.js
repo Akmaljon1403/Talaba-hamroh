@@ -78,7 +78,7 @@ export async function seedDatabase() {
       if (!facultyId) throw new Error(`Fakultet ID aniqlanmadi: ${fac.name}`);
       facultyMap.set(fac.name, facultyId);
     }
-    console.log(`[SEED] ${facultyMap.size} ta fakultet kiritildi/yangilandi.`);
+    console.log(`[SEED] ${facultyMap.size} ta fakultet tekshirildi.`);
 
     // 3. Seed Departments & Subjects
     const deptsData = JSON.parse(
@@ -322,7 +322,11 @@ export async function seedDatabase() {
     console.log('[SEED] Reference seed v2 muvaffaqiyatli yakunlandi.');
     return { success: true };
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackError) {
+      console.error('[SEED] Rollback bajarilmadi:', rollbackError.message);
+    }
     console.error('[SEED ERROR]:', error.message);
     throw error;
   } finally {
