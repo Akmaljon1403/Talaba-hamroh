@@ -124,6 +124,15 @@ async function handleShutdown(signal) {
   isShuttingDown = true;
   console.log(`\n🛑 ${signal} signali qabul qilindi. Bot xavfsiz to‘xtatilmoqda...`);
 
+  if (botInstance?.broadcastWorkerStop) {
+    try {
+      await botInstance.broadcastWorkerStop();
+      console.log('📢 E’lon yuborish worker’i xavfsiz to‘xtatildi.');
+    } catch (error) {
+      console.error('Broadcast worker’ni to‘xtatishda xato:', error.message);
+    }
+  }
+
   if (botInstance && pollingMode) {
     try {
       await botInstance.stop();
