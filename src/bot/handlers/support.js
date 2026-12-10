@@ -367,24 +367,21 @@ export async function processSupportMessage(ctx) {
     }
 
     try {
-      await ctx.api.sendMessage(
-        claim.rows[0].user_id,
-        `📩 <b>Administrator javobi:</b>\n\n${escapeSupportHtml(messageText)}`,
-        { parse_mode: 'HTML' }
-      );
-      await query(
-        `INSERT INTO support_messages (conversation_id, sender_role, sender_id, message_text)
-         VALUES ($1, 'admin', $2, $3)`,
-        [state.conversationId, userId, messageText]
-      );
-      await query(
-        'UPDATE support_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1',
-        [state.conversationId]
-      );
-      await ctx.reply('✅ Javob talabaga bot orqali yuborildi. Talabaning javobi shu yerda davom etadi.');
+      await enqueueSupportMessage({
+        conversationId: state.conversationId,
+        senderRole: 'admin',
+        senderId: userId,
+        messageText,
+        deliveries: [{
+          recipientId: claim.rows[0].user_id,
+          messageText: `📩 <b>Administrator javobi:</b>\\n\\n${escapeSupportHtml(messageText)}`,
+          parseMode: 'HTML'
+        }]
+      });
+      await ctx.reply('✅ Javob saqlandi va talabaga yetkazish navbatiga qo‘yildi. Bot xabarni avtomatik yuboradi.');
     } catch (error) {
-      console.error('[SUPPORT] Failed to deliver administrator reply:', error.message);
-      await ctx.reply('⚠️ Xabarni talabaga yetkazib bo‘lmadi. Talaba botni bloklamaganini tekshiring va qayta urinib ko‘ring.');
+      console.error('[SUPPORT] Failed to queue administrator reply:', error.message);
+      await ctx.reply('⚠️ Javobni saqlash yoki yuborish navbatiga qo‘yishda xatolik yuz berdi. Iltimos, qayta urinib ko‘ring.');
     }
     return true;
   }
