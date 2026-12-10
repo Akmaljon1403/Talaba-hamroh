@@ -22,8 +22,8 @@ The most important improvement areas are durable user workflows, reliable outbou
 ### P1 — Reliability and correctness
 
 4. **Ephemeral conversation states.** Support input mode and administrator input modes (broadcast, add-book, and add-teacher) are now stored in PostgreSQL with a 24-hour expiry, and workflow scopes are independent per user. Feedback and admin edit state still use in-memory `Set`/`Map` values and remain restart-sensitive. Move these remaining durable workflows to the persistence layer and test expiry/recovery.
-5. **Support delivery is not atomic.** The support flow sends a Telegram message before persisting the corresponding support message. If the database write fails after Telegram delivery, the conversation history becomes incomplete. Introduce a transactional outbox/delivery-status design so messages are recorded first and delivery can be retried safely.
-6. **Admin notification delivery has no durable retry queue.** Admin support notifications and close notifications can fail and are only logged. Persist pending deliveries, retry transient Telegram errors with bounded exponential backoff, and record permanent failures.
+5. **Support delivery.** Student messages and administrator replies are now inserted into the conversation history together with durable outbox deliveries in one PostgreSQL transaction. A worker retries transient Telegram failures and resumes after restarts. The narrow crash window after Telegram accepts a message but before the outbox marks it sent can still produce a duplicate; exactly-once delivery is not claimed. Conversation-close notifications remain best-effort.
+6. **Admin notification delivery.** Support notifications now use the durable outbox with bounded retries, per-recipient status, and fallback administrator recipients when an assigned administrator cannot receive a notification. Close notifications remain best-effort.
 7. **Search failures can look like empty results.** The search handler catches each database search failure and substitutes an empty array. A database outage can therefore be presented as “no results” rather than a service error. Track failed search branches, distinguish “no match” from “search unavailable”, and log a correlation identifier.
 8. **Fire-and-forget persistence calls.** Search analytics and some section analytics are started without awaiting completion. This may be acceptable for best-effort telemetry, but it should be explicit, monitored, and isolated from user-visible success claims.
 9. **Announcement audience field is not yet proven to be enforced.** The schema stores `target_audience`; the query layer should be checked to ensure audience filtering is applied consistently before announcements are shown or broadcast.
@@ -88,7 +88,7 @@ The following hardening changes have been implemented on the audit branch:
 
 **Verification:** GitHub Actions run for commit `b1e11238e5e3b2c3bd07daecda39e7d15d11c105` completed successfully. This verifies the repository's automated test suite on that commit; it does not replace production database or Render verification.
 
-Remaining high-priority work includes durable feedback/admin-edit workflows, transactional support-message delivery/outbox, broadcast cancellation and operational monitoring, and a production data inventory for safe legacy seed repair.
+Remaining high-priority work includes durable feedback/admin-edit workflows, durable close-notification delivery, broadcast cancellation and operational monitoring, and a production data inventory for safe legacy seed repair.
 
 
 ### Additional database hardening completed
@@ -139,3 +139,15 @@ Workflow states now use a composite `(user_id, scope)` key. This prevents a stud
 - Dependency installation via `npm ci` completed and the audit reported zero vulnerabilities for the installed dependency tree in this CI run.
 
 This verification covers syntax and automated tests only. PostgreSQL migration execution against a real Neon database, Telegram delivery under production conditions, and Render deployment have not been performed.
+
+
+### Transactional support message outbox
+
+- Added migration `006_support_outbox` for durable per-recipient support deliveries, retry metadata, worker leases, and optional fallback administrator IDs.
+- Student messages and administrator replies are now written to `support_messages` and queued in `support_outbox` within the same PostgreSQL transaction. Telegram delivery occurs only after the transaction commits.
+- The support outbox worker uses its own PostgreSQL advisory session lock, row-level `SKIP LOCKED` claiming, a two-minute lease, five bounded attempts, rate-limit-aware exponential backoff, and graceful shutdown.
+- If a conversation is assigned to one administrator and that administrator permanently cannot receive the message, the worker atomically queues fallback notifications for the other configured administrators.
+- Message delivery uses plain text for variable content to avoid HTML-escaping expansion exceeding Telegram's message-size limit. The interactive support keyboard is stored as JSONB and restored by the worker.
+- Added tests for transactional message/outbox insertion, rollback on delivery-queue failure, and input validation.
+
+The outbox is at-least-once: a crash after Telegram accepts a message but before the database records success can result in a duplicate after lease recovery. The worker does not claim exactly-once delivery. Conversation-close notifications still use the direct best-effort send path and are a remaining improvement.
