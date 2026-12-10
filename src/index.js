@@ -3,6 +3,7 @@ import { testConnection, closePool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { seedDatabase } from './db/seed.js';
 import { createBot } from './bot/index.js';
+import { startBroadcastWorker } from './bot/workers/broadcastWorker.js';
 import {
   createWebhookServer,
   deriveWebhookSecret,
@@ -68,6 +69,9 @@ async function bootstrap() {
   // but does not populate bot.botInfo; handleUpdate() requires bot.init() to have completed.
   await botInstance.init();
   const botInfo = botInstance.botInfo;
+
+  // Start the durable queue only after the bot API has initialized successfully.
+  botInstance.broadcastWorkerStop = startBroadcastWorker(botInstance.api);
 
   if (process.env.PORT) {
     // Render Web Services start overlapping old/new instances during zero-downtime deploys.
