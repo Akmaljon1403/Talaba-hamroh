@@ -176,16 +176,16 @@ export async function handleAdminBroadcastStatus(ctx) {
     cancelled: 'Bekor qilingan'
   };
 
-  let text = '📬 <b>So‘nggi e’lonlar holati</b>\\n\\n';
+  let text = '📬 <b>So‘nggi e’lonlar holati</b>\n\n';
   if (!jobs.length) {
     text += 'Hozircha e’lon yuborish vazifalari mavjud emas.';
   } else {
     for (const job of jobs) {
       const date = new Date(job.created_at).toLocaleString('uz-UZ');
-      text += `🆔 <b>#${job.id}</b> — ${statusLabels[job.status] || job.status}\\n`;
-      text += `✅ Yetkazildi: ${job.sent_count}/${job.total_recipients}\\n`;
-      text += `⚠️ Xatolik: ${job.failed_count}\\n`;
-      text += `🕒 ${date}\\n\\n`;
+      text += `🆔 <b>#${job.id}</b> — ${statusLabels[job.status] || job.status}\n`;
+      text += `✅ Yetkazildi: ${job.sent_count}/${job.total_recipients}\n`;
+      text += `⚠️ Xatolik: ${job.failed_count}\n`;
+      text += `🕒 ${date}\n\n`;
     }
   }
 
