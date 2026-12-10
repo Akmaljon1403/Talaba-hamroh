@@ -108,7 +108,17 @@ export function startSupportOutboxWorker(api) {
     }
   }
 
-  loopPromise = run();
+  async function supervise() {
+    while (!stopped) {
+      await run();
+      if (!stopped) {
+        console.warn('[SUPPORT OUTBOX] Worker loop exited; retrying leadership and queue processing.');
+        await sleep(5000);
+      }
+    }
+  }
+
+  loopPromise = supervise();
 
   return async function stopSupportOutboxWorker() {
     stopped = true;
