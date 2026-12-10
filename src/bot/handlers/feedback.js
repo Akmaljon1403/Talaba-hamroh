@@ -8,6 +8,7 @@ export async function handleFeedbackPrompt(ctx) {
 
   if (ctx.from?.id) {
     await deleteWorkflowState(ctx.from.id, 'support');
+    await deleteWorkflowState(ctx.from.id, 'admin');
     await setWorkflowState(ctx.from.id, { scope: 'feedback', mode: 'writing' });
   }
 
