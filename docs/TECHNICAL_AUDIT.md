@@ -21,7 +21,7 @@ The most important improvement areas are durable user workflows, reliable outbou
 
 ### P1 — Reliability and correctness
 
-4. **Ephemeral conversation states.** Feedback, support input mode, admin action, and admin edit state use in-memory `Set`/`Map` values. A restart or redeploy clears these states while the related user workflow may still be open. Persist durable workflow state in PostgreSQL (or use a carefully designed state table with expiry); keep only truly transient UI state in memory.
+4. **Ephemeral conversation states.** Support input mode is now stored in PostgreSQL with a 24-hour expiry, so support conversations can survive a restart. Feedback, admin action, and admin edit state still use in-memory `Set`/`Map` values and remain restart-sensitive. Move these remaining durable workflows to the same persistence layer and test expiry/recovery.
 5. **Support delivery is not atomic.** The support flow sends a Telegram message before persisting the corresponding support message. If the database write fails after Telegram delivery, the conversation history becomes incomplete. Introduce a transactional outbox/delivery-status design so messages are recorded first and delivery can be retried safely.
 6. **Admin notification delivery has no durable retry queue.** Admin support notifications and close notifications can fail and are only logged. Persist pending deliveries, retry transient Telegram errors with bounded exponential backoff, and record permanent failures.
 7. **Search failures can look like empty results.** The search handler catches each database search failure and substitutes an empty array. A database outage can therefore be presented as “no results” rather than a service error. Track failed search branches, distinguish “no match” from “search unavailable”, and log a correlation identifier.
@@ -74,7 +74,7 @@ This report is based on repository files retrieved during the audit. It does not
 
 ## Remediation progress
 
-The following initial hardening changes have been implemented on the audit branch:
+The following hardening changes have been implemented on the audit branch:
 
 - Strict parsing and startup validation for administrator Telegram IDs, including malformed, duplicate, non-positive, and unsafe integer values.
 - Strict validation of the configured HTTP port range.
@@ -88,7 +88,7 @@ The following initial hardening changes have been implemented on the audit branc
 
 **Verification:** GitHub Actions run for commit `b1e11238e5e3b2c3bd07daecda39e7d15d11c105` completed successfully. This verifies the repository's automated test suite on that commit; it does not replace production database or Render verification.
 
-Remaining high-priority work includes durable workflow state, transactional support-message delivery/outbox, resumable broadcast jobs, migration file/version organization, and idempotent seed repair.
+Remaining high-priority work includes durable feedback/admin input workflows, transactional support-message delivery/outbox, resumable broadcast jobs, and a production data inventory for safe legacy seed repair.
 
 
 ### Additional database hardening completed
@@ -100,3 +100,14 @@ Remaining high-priority work includes durable workflow state, transactional supp
 - **Legacy seed safety:** older installations may have a global seed marker that was also set for partially populated databases. Automatically rerunning seed data could recreate records intentionally renamed or deleted by administrators. For that reason, the new seed flow does not automatically backfill legacy databases with existing data or legacy markers; it marks them for manual review instead. A production data inventory is required before any legacy backfill.
 
 The migration and seed changes are additive and do not run against the production database during this repository audit.
+
+
+### Durable support input state
+
+- Added migration `003_durable_workflow_states` and a PostgreSQL-backed `user_workflow_states` table. Each Telegram user has one active JSONB workflow state with an expiry; the default lifetime is 24 hours and the maximum accepted lifetime is seven days.
+- Support student-input and administrator-reply modes now use the persistent state repository instead of a process-local Map. These modes can be restored after a Render restart while the state remains valid.
+- Support reply handling rechecks administrator authorization when the message is processed, not only when the reply button is first selected.
+- Closing a support conversation clears its related persisted support workflow states.
+- Migration tests now cover the third migration and its ordering. CI is being checked against the final support-state changes.
+
+This improves workflow continuity but does **not** yet make Telegram delivery exactly-once. Support outbound delivery ordering/outbox and durable broadcast jobs remain separate follow-up work.
