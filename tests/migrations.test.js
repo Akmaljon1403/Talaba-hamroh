@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runMigrations } from '../src/db/migrate.js';
+
+function createFakePool({ failOn = null } = {}) {
+  const calls = [];
+  const appliedVersions = new Set();
+  let released = false;
+
+  const client = {
+    async query(sql, params = []) {
+      calls.push({ sql: String(sql).trim(), params });
+
+      if (failOn && String(sql).includes(failOn)) {
+        throw new Error('simulated migration failure');
+      }
+      if (String(sql).startsWith('SELECT 1 FROM schema_migrations')) {
+        return { rowCount: appliedVersions.has(params[0]) ? 1 : 0, rows: [] };
+      }
+      if (String(sql).startsWith('INSERT INTO schema_migrations')) {
+        appliedVersions.add(params[0]);
+        return { rowCount: 1, rows: [] };
+      }
+      return { rowCount: 0, rows: [] };
+    },
+    release() {
+      released = true;
+    }
+  };
+
+  return {
+    calls,
+    appliedVersions,
+    get released() { return released; },
+    pool: { async connect() { return client; } }
+  };
+}
+
+test('migration runner serializes and applies ordered migrations exactly once', async () => {
+  const fake = createFakePool();
+
+  const first = await runMigrations(fake.pool);
+  assert.deepEqual(first, { success: true });
+  assert.deepEqual([...fake.appliedVersions], [
+    '001_initial_schema',
+    '002_support_conversations'
+  ]);
+  assert.equal(fake.released, true);
+
+  const sqlCalls = fake.calls.map((call) => call.sql);
+  const beginIndex = sqlCalls.indexOf('BEGIN');
+  const lockIndex = sqlCalls.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
+  const schemaIndex = sqlCalls.findIndex((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties'));
+  const supportIndex = sqlCalls.findIndex((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations'));
+  const commitIndex = sqlCalls.indexOf('COMMIT');
+
+  assert.ok(beginIndex >= 0);
+  assert.ok(lockIndex > beginIndex);
+  assert.ok(schemaIndex > lockIndex);
+  assert.ok(supportIndex > schemaIndex);
+  assert.ok(commitIndex > supportIndex);
+
+  const firstMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties')).length;
+  const secondMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations')).length;
+  assert.equal(firstMigrationExecutions, 1);
+  assert.equal(secondMigrationExecutions, 1);
+});
+
+test('migration runner skips already applied versions', async () => {
+  const fake = createFakePool();
+  fake.appliedVersions.add('001_initial_schema');
+  fake.appliedVersions.add('002_support_conversations');
+
+  const result = await runMigrations(fake.pool);
+  assert.deepEqual(result, { success: true });
+  assert.equal(fake.calls.some((call) => call.sql.includes('CREATE TABLE IF NOT EXISTS faculties')), false);
+  assert.equal(fake.calls.some((call) => call.sql.includes('CREATE TABLE IF NOT EXISTS support_conversations')), false);
+  assert.ok(fake.calls.some((call) => call.sql === 'COMMIT'));
+});
+
+test('migration runner rolls back and releases the client after a migration failure', async () => {
+  const fake = createFakePool({ failOn: 'CREATE TABLE IF NOT EXISTS support_conversations' });
+
+  await assert.rejects(() => runMigrations(fake.pool), /simulated migration failure/);
+  assert.ok(fake.calls.some((call) => call.sql === 'ROLLBACK'));
+  assert.equal(fake.released, true);
+});
