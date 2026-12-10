@@ -14,7 +14,7 @@ export async function enqueueSupportMessage({
   senderId,
   messageText,
   deliveries
-}) {
+}, poolOverride = null) {
   const conversation = positiveId(conversationId, 'Yordam suhbati IDsi');
   const sender = positiveId(senderId, 'Xabar yuboruvchi IDsi');
   const body = String(messageText || '').trim();
@@ -24,7 +24,7 @@ export async function enqueueSupportMessage({
     throw new Error('Yordam xabari uchun kamida bitta qabul qiluvchi kerak.');
   }
 
-  const pool = getPool();
+  const pool = poolOverride || getPool();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
