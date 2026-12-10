@@ -104,3 +104,41 @@ test('closing a support conversation and queuing its notification are atomic', a
   assert.equal(sql.at(-1), 'COMMIT');
   assert.equal(fake.released, true);
 });
+
+test('permanent failure queues fallback administrator recipients atomically', async () => {
+  const calls = [];
+  let released = false;
+  const client = {
+    async query(sql, params = []) {
+      const statement = String(sql).trim();
+      calls.push({ sql: statement, params });
+      if (statement.startsWith('SELECT conversation_id')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            conversation_id: 12,
+            support_message_id: 77,
+            message_text: 'Yangi murojaat',
+            parse_mode: null,
+            reply_markup: { inline_keyboard: [] },
+            fallback_recipient_ids: [678, 679]
+          }]
+        };
+      }
+      if (statement.startsWith('INSERT INTO support_outbox')) return { rowCount: 1, rows: [] };
+      return { rowCount: 1, rows: [] };
+    },
+    release() { released = true; }
+  };
+  const pool = { async connect() { return client; } };
+
+  const result = await (await import('../src/db/queries/supportOutbox.js'))
+    .markSupportDeliveryFailed(99, 'bot was blocked', pool);
+
+  assert.deepEqual(result, { failed: true, fallbackQueued: 2 });
+  assert.equal(calls[0].sql, 'BEGIN');
+  assert.ok(calls.some((call) => call.sql.startsWith('UPDATE support_outbox')));
+  assert.equal(calls.filter((call) => call.sql.startsWith('INSERT INTO support_outbox')).length, 2);
+  assert.equal(calls.at(-1).sql, 'COMMIT');
+  assert.equal(released, true);
+});
