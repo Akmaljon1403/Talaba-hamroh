@@ -1,0 +1,72 @@
+# Talaba Hamroh — Technical Audit
+
+**Repository:** `Akmaljon1403/Talaba-hamroh`  
+**Audit branch:** `chore/professional-audit`  
+**Base branch:** `main`  
+**Scope:** Static review of the repository source and deployment configuration. No production database, Render dashboard, Telegram bot token, or live service was accessed.
+
+## Executive summary
+
+The project already has several sound foundations: Node.js ES modules, grammY, PostgreSQL parameterized queries, a webhook mode for Render, a health endpoint, graceful shutdown handling, and focused tests for webhook behavior and admin-edit validation.
+
+The most important improvement areas are durable user workflows, reliable outbound message delivery, migration discipline, configuration validation, and automated quality gates. These should be addressed incrementally, with backwards-compatible database changes and tests before deployment.
+
+## Findings and recommendations
+
+### P0 — Protect production data and deployment continuity
+
+1. **No verified backup/restore evidence in repository.** The source uses Neon PostgreSQL, but code cannot prove that provider backups, point-in-time recovery, retention, or a tested restore procedure are enabled. Before destructive schema work, verify provider settings and create a recoverable backup/snapshot. Record a restore runbook without storing credentials.
+2. **No production environment inspection.** Render environment variables, service events/logs, Neon connection settings, webhook state, and actual deployed commit were not available in this static audit. Verify these before changing deployment configuration.
+3. **Database migration evolution needs a disciplined versioned model.** `schema_migrations` exists and the initial schema is transactional, but support tables/indexes are also created directly in every migration run without their own version records. Move each schema change into ordered, immutable migration files, protect concurrent startup migration execution with a PostgreSQL advisory lock, and keep migrations additive/backwards-compatible where possible.
+
+### P1 — Reliability and correctness
+
+4. **Ephemeral conversation states.** Feedback, support input mode, admin action, and admin edit state use in-memory `Set`/`Map` values. A restart or redeploy clears these states while the related user workflow may still be open. Persist durable workflow state in PostgreSQL (or use a carefully designed state table with expiry); keep only truly transient UI state in memory.
+5. **Support delivery is not atomic.** The support flow sends a Telegram message before persisting the corresponding support message. If the database write fails after Telegram delivery, the conversation history becomes incomplete. Introduce a transactional outbox/delivery-status design so messages are recorded first and delivery can be retried safely.
+6. **Admin notification delivery has no durable retry queue.** Admin support notifications and close notifications can fail and are only logged. Persist pending deliveries, retry transient Telegram errors with bounded exponential backoff, and record permanent failures.
+7. **Search failures can look like empty results.** The search handler catches each database search failure and substitutes an empty array. A database outage can therefore be presented as “no results” rather than a service error. Track failed search branches, distinguish “no match” from “search unavailable”, and log a correlation identifier.
+8. **Fire-and-forget persistence calls.** Search analytics and some section analytics are started without awaiting completion. This may be acceptable for best-effort telemetry, but it should be explicit, monitored, and isolated from user-visible success claims.
+9. **Announcement audience field is not yet proven to be enforced.** The schema stores `target_audience`; the query layer should be checked to ensure audience filtering is applied consistently before announcements are shown or broadcast.
+10. **Broadcast is synchronous and not durable.** The admin broadcast handler sends to users in a request flow rather than a persistent job with per-recipient status, retry/backoff, cancellation, and resumability. Replace with a PostgreSQL-backed queue and rate-limited worker. Decide whether the worker is a separate Render service or a carefully coordinated worker loop before implementing.
+11. **Seed initialization can skip partially populated reference data.** The seed routine marks the initial seed complete if any selected reference table contains data. A partially populated database can therefore be treated as fully initialized. Replace the global existence heuristic with explicit seed versions and idempotent per-record/per-table insertion that does not overwrite administrator edits.
+12. **Admin configuration silently drops malformed IDs.** `ADMIN_TELEGRAM_IDS` is parsed with `Number` and invalid values are filtered out. Validate the entire value at startup and fail clearly on malformed or duplicate IDs. Keep the environment-configured bootstrap administrator until a role migration is designed and tested.
+
+### P2 — Maintainability, security hardening, and operations
+
+13. **Authorization model is incomplete.** An `admins` table has a `role` field, but the reviewed middleware derives `ctx.isAdmin` from environment IDs. Define explicit permissions and enforce them inside every sensitive handler/service, not only in menu visibility. Bootstrap a super-admin securely and migrate existing admins without locking anyone out.
+14. **URL validation should be scheme-aware.** HTML escaping alone does not make a URL safe. Validate stored file/source URLs against allowed schemes (normally HTTPS, and HTTP only where explicitly required) before placing them in Telegram HTML links.
+15. **Documentation is stale.** README describes a Render Background Worker/long polling deployment and Node 18+, while `render.yaml` defines a Render Web Service and `src/index.js` uses webhook mode when `PORT` is present; `package.json` requires Node >=20. Update docs to match the actual supported deployment and setup.
+16. **CI workflows overlap.** Two GitHub Actions workflows run the same test command on similar events; one uses `npm install`, the other `npm ci`. Consolidate into a deterministic pipeline using the lockfile, supported Node versions, tests, and later lint/security checks.
+17. **Test coverage is narrow relative to application scope.** Existing tests cover webhook behavior, input sanitization, normalization/formatting, and admin edit validation. Add tests for authorization boundaries, search database failures, migration idempotency/concurrency, support message persistence/delivery, broadcast retry/resume, and seed behavior.
+18. **Runtime observability can improve.** Use structured logs with request/update correlation IDs, safe error classification, and metrics for webhook failures, database latency, Telegram 429 responses, queue depth, and failed deliveries. Never log bot tokens, full user message contents, or unnecessary personal data.
+19. **Dependency hygiene.** Verify the lockfile is committed and used by CI/Render. Review the installed `@grammyjs/conversations` dependency for actual usage before deciding whether it is unnecessary; do not remove it solely based on a partial source scan.
+
+## Positive controls already observed
+
+- Render uses a Web Service with `/health` health checks.
+- Webhook requests validate Telegram's secret-token header and malformed JSON.
+- Production startup initializes grammY before processing webhook updates.
+- Shutdown closes the HTTP server and PostgreSQL pool.
+- Most inspected SQL uses parameterized values.
+- Admin-edit dynamic table/field selection is based on an explicit allowlist and has dedicated validation tests.
+- Support messages are length-limited and HTML-escaped before Telegram HTML output.
+
+## Recommended implementation sequence
+
+1. **Baseline and safeguards:** confirm branch/base state, lockfile/CI, current test baseline, production backup/restore readiness, and runtime/deployment facts.
+2. **Configuration and docs:** strict environment validation, deployment documentation, deterministic CI.
+3. **Database foundation:** migration registry/locking, additive migration conventions, seed repair strategy, constraints/index review.
+4. **Durable workflows:** persist support/feedback/admin input states; add transactional outbox for support messages and admin notifications.
+5. **Search correctness and URL validation:** distinguish database failures from no results; validate outbound links.
+6. **Broadcast and announcements:** persistent queue, audience filtering, rate limiting, retry/resume, audit history.
+7. **Admin permissions and audit trail:** role/permission model with safe bootstrap and comprehensive authorization tests.
+8. **Observability and performance:** structured logs, operational metrics, query/index tuning.
+9. **Release validation:** full regression tests, staging/deploy rehearsal, production rollout, post-deploy monitoring, rollback plan.
+
+## Deployment and data safety gates
+
+Do not run destructive migrations, delete or rewrite production data, rotate credentials, change Telegram webhook ownership, or modify the live Render service until the relevant production state and rollback path have been verified. Prefer additive schema migrations and staged rollouts.
+
+## Audit limitations
+
+This report is based on repository files retrieved during the audit. It does not certify the live deployment, Neon backup configuration, Render service state, actual environment-variable values, production data quality, or Telegram delivery behavior. Those require authorized runtime/provider inspection.
