@@ -73,23 +73,6 @@ export async function deleteWorkflowState(userId, scope = null) {
   }
 }
 
-export async function deleteSupportWorkflowStatesForConversation(userId, conversationId) {
-  const id = validateUserId(userId);
-  const conversation = String(conversationId);
-  if (!/^\d+$/.test(conversation)) {
-    throw new Error('Yordam suhbati IDsi noto‘g‘ri.');
-  }
-
-  await query(
-    `DELETE FROM user_workflow_states
-      WHERE (user_id = $1 AND scope = 'support' AND state->>'mode' = 'user')
-         OR (scope = 'support'
-             AND state->>'mode' = 'admin_reply'
-             AND state->>'conversationId' = $2)`,
-    [id, conversation]
-  );
-}
-
 export async function getActiveWorkflowStates(userId) {
   const id = validateUserId(userId);
   const result = await query(
