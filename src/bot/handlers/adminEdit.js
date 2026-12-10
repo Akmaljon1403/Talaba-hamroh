@@ -1,5 +1,6 @@
 import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
+import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 
 const PAGE_SIZE = 8;
 
@@ -111,8 +112,6 @@ const ENTITIES = {
   }
 };
 
-const EDIT_STATES = new Map();
-
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -192,7 +191,7 @@ function requireAdmin(ctx) {
 }
 
 export async function handleAdminEditData(ctx) {
-  if (ctx.callbackQuery && ctx.from?.id) EDIT_STATES.delete(ctx.from.id);
+  if (ctx.callbackQuery && ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin_edit');
   if (!requireAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     else await ctx.reply('⛔️ Bu bo‘lim faqat adminlar uchun.');
@@ -206,7 +205,7 @@ export async function handleAdminEditData(ctx) {
 }
 
 export async function handleAdminEditList(ctx, type, requestedPage = 1) {
-  if (ctx.callbackQuery && ctx.from?.id) EDIT_STATES.delete(ctx.from.id);
+  if (ctx.callbackQuery && ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin_edit');
   if (!requireAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
@@ -257,7 +256,7 @@ export async function handleAdminEditList(ctx, type, requestedPage = 1) {
 }
 
 export async function handleAdminEditRecord(ctx, type, id) {
-  if (ctx.callbackQuery && ctx.from?.id) EDIT_STATES.delete(ctx.from.id);
+  if (ctx.callbackQuery && ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin_edit');
   if (!requireAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
@@ -317,7 +316,10 @@ export async function handleAdminEditField(ctx, type, id, fieldKey) {
     const record = await getRecord(type, id);
     if (!record) throw new Error('Yozuv topilmadi.');
 
-    EDIT_STATES.set(ctx.from.id, { entity: type, id: Number(id), field: fieldKey });
+    await deleteWorkflowState(ctx.from.id, 'admin');
+    await deleteWorkflowState(ctx.from.id, 'support');
+    await deleteWorkflowState(ctx.from.id, 'feedback');
+    await setWorkflowState(ctx.from.id, { scope: 'admin_edit', entity: type, id: Number(id), field: fieldKey });
     const currentValue = shorten(record[fieldKey], 500);
     const text = '✏️ <b>' + escapeHtml(entity.label) + ' · #' + id + '</b>\n' +
       '<b>Maydon:</b> ' + escapeHtml(field.label) + '\n' +
@@ -341,19 +343,19 @@ export async function handleAdminEditCancel(ctx) {
     return;
   }
 
-  const state = EDIT_STATES.get(ctx.from.id);
-  EDIT_STATES.delete(ctx.from.id);
+  const state = await getWorkflowState(ctx.from.id, 'admin_edit');
+  await deleteWorkflowState(ctx.from.id, 'admin_edit');
   if (state) await handleAdminEditRecord(ctx, state.entity, state.id);
   else await handleAdminEditData(ctx);
 }
 
 export async function processAdminEditInput(ctx) {
   const userId = ctx.from?.id;
-  const state = userId ? EDIT_STATES.get(userId) : null;
-  if (!state) return false;
+  const state = userId ? await getWorkflowState(userId, 'admin_edit') : null;
+  if (!state || state.scope !== 'admin_edit') return false;
 
   if (!ctx.isAdmin) {
-    EDIT_STATES.delete(userId);
+    await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply('⛔️ Admin ruxsati topilmadi. Tahrirlash bekor qilindi.');
     return true;
   }
@@ -363,7 +365,7 @@ export async function processAdminEditInput(ctx) {
   const text = rawValue.trim();
 
   if (text === '/cancel' || text === '❌ Bekor qilish') {
-    EDIT_STATES.delete(userId);
+    await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply('Tahrirlash bekor qilindi.');
     return true;
   }
@@ -380,7 +382,7 @@ export async function processAdminEditInput(ctx) {
     );
     if (!result.rowCount) throw new Error('Yozuv topilmadi yoki yangilanmadi.');
 
-    EDIT_STATES.delete(userId);
+    await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply(
       '✅ <b>Ma’lumot saqlandi.</b>\n' +
       'Bo‘lim: ' + escapeHtml(entity.label) + '\n' +
