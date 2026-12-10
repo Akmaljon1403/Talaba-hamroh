@@ -51,6 +51,7 @@ import {
   handleAdminFeedback,
   handleAdminMarkFeedback,
   handleAdminBroadcastPrompt,
+  handleAdminBroadcastStatus,
   handleAdminAddBookPrompt,
   handleAdminAddTeacherPrompt,
   processAdminInput
@@ -244,6 +245,7 @@ export function createBot(token = config.botToken) {
     await handleAdminMarkFeedback(ctx, feedbackId);
   });
   bot.callbackQuery('admin_broadcast', handleAdminBroadcastPrompt);
+  bot.callbackQuery('admin_broadcast_status', handleAdminBroadcastStatus);
   bot.callbackQuery('admin_add_book', handleAdminAddBookPrompt);
   bot.callbackQuery('admin_add_teacher', handleAdminAddTeacherPrompt);
   bot.callbackQuery('admin_support_inbox', handleAdminSupportInbox);
