@@ -1,227 +1,153 @@
-# 🏛 FJSTI Talaba Hamrohi — Telegram Bot
+# FJSTI Talaba Hamrohi
 
-**Farg‘ona jamoat salomatligi tibbiyot instituti (FJSTI)** talabalari, abituriyentlar va professor-o‘qituvchilar uchun institut haqidagi barcha rasmiy, tekshirilgan va zarur ma’lumotlarni Telegram orqali 24/7 tezkor, sodda va ishonchli taqdim etuvchi professional Telegram bot.
+**Talaba Hamrohi** — Farg‘ona jamoat salomatligi tibbiyot instituti talabalari va institut jamoasi uchun Telegram orqali ma’lumot topish, yo‘riqnomalardan foydalanish va administratorlar bilan bog‘lanish imkonini beruvchi bot.
 
-Loyiha **Render Background Worker** (Telegram Long Polling) va **Neon PostgreSQL** bulutli ma’lumotlar bazasi arxitekturasida ishlab chiqilgan.
+## Imkoniyatlar
 
----
+- Institut, fakultetlar, kafedralar va rasmiy aloqa ma’lumotlari.
+- Klinik bazalar, auditoriyalar va joylashuv ma’lumotlari.
+- O‘qituvchilar, fanlar va kafedralar bo‘yicha qidiruv.
+- O‘quv jarayoni kalendari va elektron kutubxona.
+- Talaba xizmatlari va amaliy yo‘riqnomalar.
+- Bir nechta ma’lumot toifasi bo‘yicha parallel qidiruv.
+- Javobsiz qidiruvlarni qayd etish va foydalanuvchi fikrlarini qabul qilish.
+- Talaba–administrator o‘rtasida bot orqali yordam suhbati.
+- Telegram ichidagi administrator paneli, statistika, kontent qo‘shish va ma’lumotlarni tahrirlash.
 
-## 📌 Asosiy Xususiyatlar va Imkoniyatlar
+Ma’lumotlarning dolzarbligi tegishli rasmiy manbalar hamda administratorlar tomonidan yangilab borilishiga bog‘liq.
 
-1. **🏛 Institut haqida:**
-   - Rektorat, rahbariyat, qabul vaqtlari va rasmiy kontaktlar;
-   - Fakultetlar (Davolash, Pediatriya, Tibbiy profilaktika va jamoat salomatligi, Xalqaro fakultet) va ta’lim yo‘nalishlari;
-   - Rasmiy manbalar: [fjsti.uz](https://fjsti.uz), HEMIS, ARM kutubxona, Moodle.
+## Texnologiyalar
 
-2. **📍 Manzil va Auditoriyalar Fondi (100% Tasdiqlangan):**
-   - Institutga biriktirilgan **28 ta klinik baza** va tibbiyot muassasalari;
-   - **120+ ta o‘quv auditoriyasi** (Amaliy va Ma’ruza xonalari, umumiy sig‘imi 2300+ talaba o‘rni);
-   - Xona raqamlari, qavatlar, biriktirilgan kafedra mudirlari va mas’ul telefon raqamlari.
+- Node.js ES Modules (Node.js **20 yoki undan yuqori**).
+- [grammY](https://grammy.dev/) Telegram Bot Framework.
+- PostgreSQL, [Neon](https://neon.tech/) bilan ishlash uchun **pg** connection pool.
+- [Render](https://render.com/) hosting.
+- Node.js native test runner (**node --test**).
 
-3. **👨‍🏫 Kafedralar va O‘qituvchilar:**
-   - 29 ta bakalavriat va magistratura kafedralari to‘liq ro‘yxati;
-   - Rasmiy buyruq asosida kafedralarga biriktirilgan barcha fanlar ro‘yxati (kurs va semestrlar bo‘yicha);
-   - O‘qituvchilar va kafedra mudirlari bo‘yicha qidiruv.
+## Ishlash rejimlari
 
-4. **📅 O‘quv Jarayoni Grafigi (2026/2027 o‘quv yili):**
-   - 1-kursdan 6-kursgacha barcha kunduzgi bakalavriat yo‘nalishlari bo‘yicha tasdiqlangan jadval;
-   - Nazariy ta’lim, attestatsiyalar, malakaviy amaliyot, kredit tizimiga kirish, ta’tillar, GPA hisoblash va Yakuniy Davlat attestatsiyalari haftalari soni.
+- **Render Web Service:** PORT mavjud bo‘lsa, bot Telegram webhook rejimida ishlaydi. HTTP server **/health** health-check va **/telegram-webhook** update endpointlarini taqdim etadi.
+- **Mahalliy muhit:** PORT belgilanmagan bo‘lsa, bot long polling rejimida ishlaydi. Mahalliy polling ishga tushganda mavjud webhook olib tashlanadi.
 
-5. **📚 Elektron Kutubxona va ARM:**
-   - Kurslar va fanlar kesimida darsliklar va o‘quv materiallari;
-   - Axborot-resurs markazining rasmiy elektron bazasi havolalari ([library.fjsti.uz](https://library.fjsti.uz));
-   - Mualliflik huquqlariga qat’iy rioya qilingan holda faqat rasmiy ochiq manbalar.
+Bir vaqtning o‘zida bir nechta polling nusxasini ishga tushirmang. Render deploy arxitekturasi webhook rejimidan foydalanadi.
 
-6. **💡 Talaba Xizmatlari va Yo‘riqnomalar:**
-   - HEMIS talaba axborot tizimidan foydalanish yo‘riqnomasi;
-   - Kredit-modul (ECTS) tizimi qoidalari va GPA hisoblash tartibi;
-   - To‘lov-kontrakt shartnomasini olish va ta’lim krediti tartibi;
-   - Davlat, bazaviy va nomdor (Prezident, Ibn Sino, Navoiy) stipendiyalari;
-   - Yotoqxona (TTJ) uchun my.gov.uz orqali ariza topshirish tartibi;
-   - O‘qish joyidan QR-kodli rasmiy ma’lumotnoma (spravka) olish.
+## Mahalliy o‘rnatish
 
-7. **🔍 Universal Aqlli Qidiruv:**
-   - O‘zbek tili lotin va kirill alifbolari (sh/sh, ch/ch, o‘/o', g‘/g') imlosiga chidamli qidiruv;
-   - Fan, kafedra, mudir, auditoriya raqami yoki shifoxona nomi bo‘yicha ko‘p tarmoqli izlash;
-   - Javobi topilmagan savollarni avtomatik tarzda `unanswered_questions` jadvaliga qayd etish.
+### 1. Repository'ni klonlash
 
-8. **⚙️ Telegram Ichidagi To‘liq Admin Boshqaruvi:**
-   - Server tomonda qat’iy Telegram ID tekshiruvi;
-   - **📊 Statistika:** Talabalar soni, so‘nggi 7 kundagi faol foydalanuvchilar, eng ko‘p izlangan so‘rovlar va eng mashhur bo‘limlar;
-   - **❓ Javobsiz so‘rovlar:** Talabalar topa olmagan so‘rovlarni ko‘rish va «Hal qilindi» deb belgilash;
-   - **💬 Fikrlar:** Foydalanuvchilar qoldirgan mulohaza va takliflarni o‘qish;
-   - **📢 E’lon tarqatish (Broadcast):** Barcha talabalarga bitta xabar orqali muhim e’lonlarni yetkazish;
-   - **➕ Kontent qo‘shish:** Yangi kitob va o‘qituvchilarni Telegram ichidan to‘g‘ridan-to‘g‘ri qo‘shish.
-   - **✏️ Ma’lumotlarni tahrirlash:** Fakultetlar, kafedralar, fanlar, klinik bazalar, auditoriyalar, o‘quv jadvali, o‘qituvchilar, kitoblar va talaba xizmatlarining mavjud yozuvlarini admin panelidan maydonma-maydon yangilash.
-   - **💾 Tahrirlarni saqlash:** Boshlang‘ich rasmiy ma’lumotlar birinchi seed vaqtida yuklanadi; keyingi ishga tushishlarda admin kiritgan tahrirlar eski JSON qiymatlari bilan avtomatik ustidan yozilmaydi.
-
----
-
-## 🏗 Arxitektura va Texnologiyalar
-
-- **Dasturlash tili va platforma:** Node.js (v18+) ES Modules
-- **Telegram Bot Framework:** [grammY](https://grammy.dev/) (zamonaviy, yuqori tezlikdagi bot freymvorki)
-- **Ma’lumotlar bazasi:** [Neon PostgreSQL](https://neon.tech/) (Serverless Postgres with SSL)
-- **Database Client:** `pg` (node-postgres) bilan connection pooling
-- **Hosting / Deploy:** [Render](https://render.com/) — **Background Worker** (24/7 uzluksiz long polling, veb-server porti talab qilinmaydi)
-- **Avtomatlashtirilgan testlar:** Node.js native test runner (`node --test`)
-
----
-
-## 📁 Loyiha Strukturasi
-
-```
-fjsti-talaba-hamroh/
-├── src/
-│   ├── config/
-│   │   └── env.js                 # Muhit o'zgaruvchilari tekshiruvi va admin huquqlari
-│   ├── db/
-│   │   ├── pool.js                # Neon PostgreSQL pool va SSL aloqa
-│   │   ├── schema.sql             # SQL sxema (jadvallar va indekslar)
-│   │   ├── migrate.js             # Avtomatik tranzaksiyali migratsiya
-│   │   ├── seed.js                # Rasmiy PDF/TXT ma'lumotlarini bazaga yuklash
-│   │   └── queries/               # Modulli SQL so'rovlar
-│   │       ├── users.js
-│   │       ├── faculties.js
-│   │       ├── departments.js
-│   │       ├── subjects.js
-│   │       ├── teachers.js
-│   │       ├── locations.js
-│   │       ├── rooms.js
-│   │       ├── books.js
-│   │       ├── academicCalendar.js
-│   │       ├── studentServices.js
-│   │       ├── announcements.js
-│   │       ├── feedback.js
-│   │       ├── unanswered.js
-│   │       └── stats.js
-│   ├── bot/
-│   │   ├── index.js               # grammY boti va barcha marshrutlar
-│   │   ├── middlewares/           # Auth, logging va xatoliklar ushlagichi
-│   │   ├── keyboards/             # Reply va Inline tugmalar
-│   │   ├── handlers/              # Har bir bo'lim ishlovchilari
-│   │   └── utils/                 # Lotin/Kirill normalizatsiya va formatlash
-│   ├── data/                      # 100% Tasdiqlangan JSON ma'lumotlar
-│   │   ├── verified_departments.json
-│   │   ├── verified_rooms.json
-│   │   ├── verified_calendar.json
-│   │   ├── verified_institute.json
-│   │   └── verified_services.json
-│   └── index.js                   # Asosiy ishga tushirish fayli
-├── tests/                         # Avtomatlashtirilgan unit/integratsiya testlari
-│   ├── normalize.test.js
-│   ├── formatters.test.js
-│   ├── config.test.js
-│   └── data_integrity.test.js
-├── render.yaml                    # Render avtomatlashtirish konfiguratsiyasi
-├── .env.example                   # Muhit o'zgaruvchilari namunasi
-├── .gitignore
-├── package.json
-└── README.md
-```
-
----
-
-## 🛠 Mahalliy O‘rnatish va Ishga Tushirish
-
-### 1. Repository'ni klonlash:
-```bash
+~~~bash
 git clone https://github.com/Akmaljon1403/Talaba-hamroh.git
 cd Talaba-hamroh
-```
+~~~
 
-### 2. Bog‘liqliklarni o‘rnatish:
-```bash
-npm install
-```
+### 2. Node.js va bog‘liqliklar
 
-### 3. `.env` faylini yaratish:
-`.env.example` faylidan nusxa olib `.env` yarating:
-```bash
-cp .env.example .env
-```
+Node.js 20+ o‘rnating, so‘ng lockfile asosida bog‘liqliklarni o‘rnating:
 
-Fayl ichidagi qiymatlarni to‘ldiring:
-```env
-BOT_TOKEN=telegram_bot_token_bu_yerda
-DATABASE_URL=postgresql://neondb_owner:password@ep-xyz.eu-central-1.aws.neon.tech/neondb?sslmode=require
+~~~bash
+npm ci
+~~~
+
+### 3. Muhit o‘zgaruvchilari
+
+**.env.example** faylidan **.env** nusxa yarating va qiymatlarni kiriting:
+
+~~~env
+BOT_TOKEN=telegram_bot_token
+DATABASE_URL=postgresql://user:password@host/database?sslmode=require
 ADMIN_TELEGRAM_IDS=123456789,987654321
 NODE_ENV=development
-```
+~~~
 
-### 4. Testlarni ishga tushirish:
-```bash
-npm test
-```
-*Barcha 15 ta unit va ma’lumotlar yaxlitligi testlari muvaffaqiyatli o‘tadi.*
+- **BOT_TOKEN** — @BotFather orqali olingan Telegram bot tokeni.
+- **DATABASE_URL** — PostgreSQL ulanish satri.
+- **ADMIN_TELEGRAM_IDS** — administratorlarning musbat Telegram ID raqamlari; vergul bilan ajratiladi. Takroriy yoki noto‘g‘ri qiymatlar startup tekshiruvidan o‘tmaydi.
+- **NODE_ENV** — development yoki production.
+- **PORT** — ixtiyoriy. Belgilansa, webhook HTTP server ishga tushadi; mahalliy polling uchun belgilanmaydi.
 
-### 5. Ma’lumotlar bazasini tayyorlash (Migrate & Seed):
-```bash
+BOT_TOKEN va DATABASE_URL qiymatlarini hech qachon GitHub'ga yubormang.
+
+### 4. Ma’lumotlar bazasi
+
+~~~bash
 npm run migrate
 npm run seed
-```
-*Baza yaratiladi va tasdiqlangan barcha kafedralar, auditoriyalar, fanlar va o‘quv jadvali avtomatik yuklanadi.*
+~~~
 
-### 6. Botni ishga tushirish:
-```bash
+Ilova ishga tushganda ham migratsiya va seed tekshiruvlari bajariladi. Seed jarayoni dastlabki ma’lumotlarni yuklash uchun mo‘ljallangan; production bazada seed yoki migratsiya xatti-harakatini o‘zgartirishdan oldin zaxira nusxa va tiklash imkoniyatini tekshiring.
+
+### 5. Test va ishga tushirish
+
+~~~bash
+npm test
 npm start
-```
-Yoki o‘zgarishlarni kuzatib boruvchi dev rejimida:
-```bash
+~~~
+
+Rivojlantirish rejimi:
+
+~~~bash
 npm run dev
-```
+~~~
 
----
+## Render orqali deploy
 
-## 🐘 Neon PostgreSQL Bazasini Sozlash
+Repository tarkibidagi **render.yaml** Render **Web Service** uchun Blueprint konfiguratsiyasini belgilaydi.
 
-1. [Neon.tech](https://neon.tech/) saytiga kiring va bepul hisob oching.
-2. Yangi loyiha (Project) yarating: masalan, `fjsti-talaba-db`.
-3. Dashboard’da berilgan **Connection string** (Postgres URL) nusxasini oling.
-   - Shakli: `postgresql://username:password@ep-xyz.eu-central-1.aws.neon.tech/neondb?sslmode=require`
-4. Ushbu havolani Render yoki mahalliy muhitda `DATABASE_URL` sifatida ko‘rsating.
-5. Bot ishga tushganda dastur avtomatik ravishda jadvallarni yaratadi va ma’lumotlarni kiritadi (qo‘lda SQL yozish talab etilmaydi).
+1. Render hisobingizda **New → Blueprint** orqali repository'ni ulang.
+2. Blueprint konfiguratsiyasini ko‘rib chiqing.
+3. Quyidagi maxfiy environment qiymatlarini Render dashboard'da kiriting:
+   - **BOT_TOKEN**
+   - **DATABASE_URL**
+   - **ADMIN_TELEGRAM_IDS**
+4. **NODE_ENV=production** qiymati konfiguratsiyada belgilanadi.
+5. Deploy tugagach, Render health-check uchun **/health** endpointidan foydalanadi.
 
----
+Build command: **npm ci**  
+Start command: **npm start**
 
-## 🚀 Render Platformasida Deploy Qilish (24/7 Background Worker)
+Render Web Service PORT taqdim etgani uchun ilova webhook rejimiga o‘tadi. RENDER_EXTERNAL_URL mavjud bo‘lmasa, TELEGRAM_WEBHOOK_BASE_URL orqali HTTPS bazaviy URL berilishi mumkin.
 
-Render platformasida botning to‘xtovsiz 24/7 ishlashi uchun **Background Worker** xizmat turi tanlanadi:
+## Sifat nazorati
 
-1. [Render.com](https://render.com/) boshqaruv paneliga kiring.
-2. **New +** tugmasini bosing va **Background Worker** ni tanlang.
-3. GitHub hisobingizdagi `Akmaljon1403/Talaba-hamroh` repository’sini tanlang.
-4. Xizmat parametrlarini quyidagicha to‘ldiring:
-   - **Name:** `fjsti-talaba-hamroh`
-   - **Region:** `Frankfurt (EU Central)`
-   - **Runtime:** `Node`
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
-5. **Environment Variables** (Muhit o‘zgaruvchilari) bo‘limiga quyidagilarni kiriting:
-   - `BOT_TOKEN`: Telegram bot tokeni (@BotFather dan olingan)
-   - `DATABASE_URL`: Neon PostgreSQL ulanish havolasi (`?sslmode=require` bilan)
-   - `ADMIN_TELEGRAM_IDS`: Adminlarning Telegram ID raqamlari (vergul bilan)
-   - `NODE_ENV`: `production`
-6. **Create Background Worker** tugmasini bosing.
+GitHub Actions workflow'i branch push va main ga yo‘naltirilgan pull requestlarda:
 
-Render bir necha daqiqada botni yig‘adi, migratsiyalarni bajaradi va 24/7 uzluksiz long polling rejimida ishga tushiradi!
+1. Repository'ni yuklaydi.
+2. Node.js 20 muhitini sozlaydi.
+3. **npm ci** bilan lockfile'dagi bog‘liqliklarni o‘rnatadi.
+4. **npm test** orqali avtomatlashtirilgan testlarni bajaradi.
 
----
+Mahalliy tekshiruv uchun ham npm ci va npm test dan foydalaning.
 
-## 🔒 Xavfsizlik Qoidalari
+## Loyiha strukturasi
 
-- Hech qanday token, parol yoki maxfiy URL kod ichiga yozilmagan.
-- `.env` fayli `.gitignore` orqali GitHub’ga chiqib ketishdan to‘liq himoyalangan.
-- Barcha SQL so‘rovlar parametrlangan (`$1, $2, ...`) bo‘lib, SQL Injection hujumlariga yo‘l qo‘ymaydi.
-- Admin amallarining har birida Telegram ID bo‘yicha server-side tekshiruv mavjud.
-- Barcha Telegram HTML xabarlari maxsus `escapeHtml` yordamida himoyalangan.
+~~~text
+src/
+  config/       Muhit o‘zgaruvchilari va administrator ID tekshiruvi
+  db/           PostgreSQL pool, sxema, migratsiya, seed va SQL so‘rovlar
+  bot/
+    handlers/   Telegram buyruqlari va bo‘limlar logikasi
+    keyboards/  Reply va inline klaviaturalar
+    middlewares/Autentifikatsiya va xatolarni boshqarish
+    utils/      Matn, formatlash va qidiruv yordamchilari
+  data/         Boshlang‘ich ma’lumotlar JSON fayllari
+tests/          Avtomatlashtirilgan testlar
+docs/           Texnik hujjatlar va audit
+~~~
 
----
+## Xavfsizlik va operatsion eslatmalar
 
-## 📜 Rasmiy Manbalar va Tasdiqlangan Hujjatlar
+- SQL qiymatlari parametrlar orqali uzatilishi kerak; dinamik jadval yoki ustun nomlari allowlist bilan cheklanishi lozim.
+- Administrator amallari server tomonida tekshiriladi.
+- Telegram HTML xabarlariga kiritiladigan foydalanuvchi va baza matnlari escape qilinishi kerak.
+- Tashqi havolalar ishonchli HTTP(S) sxemalari bilan cheklanishi lozim.
+- Tokenlar, parollar, connection stringlar va shaxsiy xabar matnlarini loglarga yozmang.
+- Production migratsiyalaridan oldin backup/restore holatini tekshiring.
+- Database, Render va Telegram webhook sozlamalarini o‘zgartirishdan oldin rollback rejasini tayyorlang.
 
-Ushbu botdagi barcha ma’lumotlar quyidagi rasmiy manbalarga asoslangan:
-1. **O‘zbekiston Respublikasi Sog‘liqni saqlash vazirligi** va institut rektori A.A. Sidikov tomonidan tasdiqlangan institut o‘quv rejalari;
-2. **O‘quv ishlari bo‘yicha prorektor U.A. Boltaboyev** tasdiqlagan 2026/2027 o‘quv yili Bakalavriat o‘quv jarayoni grafigi;
-3. Institutning **O‘quv auditoriyalar fondi rasmiy buyrug‘i** (28 ta tibbiyot bazasi, 120+ auditoriya);
-4. Institutning rasmiy portali: [https://fjsti.uz](https://fjsti.uz).
+## Hujjatlar
+
+- [Texnik audit va takomillashtirish rejasi](docs/TECHNICAL_AUDIT.md)
+- [FJSTI rasmiy sayti](https://fjsti.uz)
+- [Neon hujjatlari](https://neon.tech/docs)
+- [grammY hujjatlari](https://grammy.dev/)
+- [Render hujjatlari](https://render.com/docs)
