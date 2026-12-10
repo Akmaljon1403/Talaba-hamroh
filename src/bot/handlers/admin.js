@@ -267,6 +267,7 @@ export async function processAdminInput(ctx) {
 
   // 2. Add Book
   if (state.action === 'add_book') {
+    await deleteWorkflowState(userId, 'admin');
     const parts = text.split('|').map(s => s.trim());
     if (parts.length < 5) {
       await ctx.reply('⚠️ Format noto‘g‘ri. Kamida 5 ta qism | belgisi bilan ajratilishi kerak.');
@@ -292,6 +293,7 @@ export async function processAdminInput(ctx) {
 
   // 3. Add Teacher
   if (state.action === 'add_teacher') {
+    await deleteWorkflowState(userId, 'admin');
     const parts = text.split('|').map(s => s.trim());
     if (parts.length < 3) {
       await ctx.reply('⚠️ Format noto‘g‘ri. Kamida: F.I.Sh | Kafedra | Lavozim');
