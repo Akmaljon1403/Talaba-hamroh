@@ -1,7 +1,7 @@
 import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
 import { config } from '../../config/env.js';
-import { enqueueSupportMessage } from '../../db/queries/supportOutbox.js';
+import { enqueueSupportMessage, enqueueSupportNotification } from '../../db/queries/supportOutbox.js';
 import { getMainKeyboard, getCancelKeyboard } from '../keyboards/main.js';
 import {
   setWorkflowState,
@@ -308,13 +308,13 @@ export async function handleSupportClose(ctx, conversationId) {
   await deleteSupportWorkflowStatesForConversation(result.rows[0].user_id, conversationId);
 
   try {
-    await ctx.api.sendMessage(
-      result.rows[0].user_id,
-      '✅ <b>Administrator yordam suhbatini yakunladi.</b> Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.',
-      { parse_mode: 'HTML', reply_markup: getMainKeyboard(result.rows[0].user_id) }
-    );
+    await enqueueSupportNotification({
+      conversationId,
+      recipientId: result.rows[0].user_id,
+      messageText: '✅ Administrator yordam suhbatini yakunladi. Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.'
+    });
   } catch (error) {
-    console.warn('[SUPPORT] Could not notify user about closed conversation:', error.message);
+    console.warn('[SUPPORT] Could not queue conversation close notification:', error.message);
   }
 
   await ctx.answerCallbackQuery('Suhbat yopildi.');
