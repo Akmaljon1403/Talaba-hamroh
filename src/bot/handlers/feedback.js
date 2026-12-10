@@ -11,8 +11,8 @@ export async function handleFeedbackPrompt(ctx) {
     await setWorkflowState(ctx.from.id, { scope: 'feedback', mode: 'writing' });
   }
 
-  const text = `✍️ <b>Fikr va Takliflar Bildirish</b>\\n\\n` +
-    `Hurmatli talaba! Institut ta'lim sifati, o‘quv jarayoni yoki ushbu Telegram bot haqida o‘z fikr, mulohaza va takliflaringizni yozib qoldirishingiz mumkin.\\n\\n` +
+  const text = `✍️ <b>Fikr va Takliflar Bildirish</b>\n\n` +
+    `Hurmatli talaba! Institut ta'lim sifati, o‘quv jarayoni yoki ushbu Telegram bot haqida o‘z fikr, mulohaza va takliflaringizni yozib qoldirishingiz mumkin.\n\n` +
     `<i>Xabaringizni yozib yuboring (bekor qilish uchun «❌ Bekor qilish» tugmasini bosing):</i>`;
 
   await ctx.reply(text, {
@@ -54,7 +54,7 @@ export async function processFeedbackMessage(ctx) {
     await deleteWorkflowState(userId, 'feedback');
 
     await ctx.reply(
-      '✅ <b>Rahmat! Fikringiz qabul qilindi.</b>\\n\\nSizning taklifingiz institut mas’ullariga va bot administratorlariga yetkaziladi.',
+      '✅ <b>Rahmat! Fikringiz qabul qilindi.</b>\n\nSizning taklifingiz institut mas’ullariga va bot administratorlariga yetkaziladi.',
       {
         parse_mode: 'HTML',
         reply_markup: getMainKeyboard(userId)
