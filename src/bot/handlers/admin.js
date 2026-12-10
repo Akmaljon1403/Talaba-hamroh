@@ -15,6 +15,8 @@ export async function handleAdminPanel(ctx) {
     const workflow = await getWorkflowState(ctx.from.id, 'admin');
     if (workflow?.scope === 'admin') await deleteWorkflowState(ctx.from.id, 'admin');
     await deleteWorkflowState(ctx.from.id, 'admin_edit');
+    await deleteWorkflowState(ctx.from.id, 'support');
+    await deleteWorkflowState(ctx.from.id, 'feedback');
   }
 
   if (!ctx.isAdmin) {
