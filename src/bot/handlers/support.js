@@ -102,6 +102,21 @@ function buildStudentProfile(conversation, details = {}) {
   const name = getUserName(conversation);
   const username = conversation.username ? '@' + conversation.username : 'username ko‘rsatilmagan';
   const lines = [
+    '👤 <b>Talaba ma’lumotlari</b>',
+    `Ism: ${escapeSupportHtml(name)}`,
+    `Username: ${escapeSupportHtml(username)}`,
+    `Telegram ID: <code>${conversation.user_id}</code>`
+  ];
+  if (details.faculty_name) lines.push(`Fakultet: ${escapeSupportHtml(details.faculty_name)}`);
+  if (details.course) lines.push(`Kurs: ${escapeSupportHtml(details.course)}`);
+  if (details.group_name) lines.push(`Guruh: ${escapeSupportHtml(details.group_name)}`);
+  return lines.join('\\n');
+}
+
+function buildStudentProfileText(conversation, details = {}) {
+  const name = getUserName(conversation);
+  const username = conversation.username ? '@' + conversation.username : 'username ko‘rsatilmagan';
+  const lines = [
     '👤 Talaba ma’lumotlari',
     `Ism: ${name}`,
     `Username: ${username}`,
@@ -110,7 +125,7 @@ function buildStudentProfile(conversation, details = {}) {
   if (details.faculty_name) lines.push(`Fakultet: ${details.faculty_name}`);
   if (details.course) lines.push(`Kurs: ${details.course}`);
   if (details.group_name) lines.push(`Guruh: ${details.group_name}`);
-  return lines.join('\n');
+  return lines.join('\\n');
 }
 
 async function buildAdminDeliveries(conversation, messageText, isNew = false) {
@@ -118,7 +133,7 @@ async function buildAdminDeliveries(conversation, messageText, isNew = false) {
   if (!allAdminIds.length) return [];
 
   const details = await getStudentDetails(conversation);
-  const profile = buildStudentProfile(conversation, details);
+  const profile = buildStudentProfileText(conversation, details);
   const title = isNew
     ? `🆘 Yangi yordam so‘rovi #${conversation.id}`
     : `💬 Yordam suhbatida yangi xabar #${conversation.id}`;
