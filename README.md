@@ -13,6 +13,8 @@
 - Javobsiz qidiruvlarni qayd etish va foydalanuvchi fikrlarini qabul qilish.
 - Talaba–administrator o‘rtasida bot orqali yordam suhbati.
 - Telegram ichidagi administrator paneli, statistika, kontent qo‘shish va ma’lumotlarni tahrirlash.
+- PostgreSQL’da saqlanadigan, qayta ishga tushganda tiklanadigan administrator e’lonlari navbati; yetkazilish holati va xatolarni qayta urinish.
+- Yordam suhbati va e’lon yuborish kabi muhim jarayonlar uchun doimiy workflow holatlari.
 
 Ma’lumotlarning dolzarbligi tegishli rasmiy manbalar hamda administratorlar tomonidan yangilab borilishiga bog‘liq.
 
@@ -123,10 +125,11 @@ Mahalliy tekshiruv uchun ham npm ci va npm test dan foydalaning.
 ~~~text
 src/
   config/       Muhit o‘zgaruvchilari va administrator ID tekshiruvi
-  db/           PostgreSQL pool, sxema, migratsiya, seed va SQL so‘rovlar
+  db/           PostgreSQL pool, sxema, versiyalangan migratsiyalar, seed va SQL so‘rovlar
   bot/
     handlers/   Telegram buyruqlari va bo‘limlar logikasi
     keyboards/  Reply va inline klaviaturalar
+    workers/    PostgreSQL asosidagi fon vazifalari
     middlewares/Autentifikatsiya va xatolarni boshqarish
     utils/      Matn, formatlash va qidiruv yordamchilari
   data/         Boshlang‘ich ma’lumotlar JSON fayllari
