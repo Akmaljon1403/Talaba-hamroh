@@ -30,6 +30,35 @@ export async function seedDatabase() {
       return { success: true, skipped: true };
     }
 
+    const reviewMarker = await client.query('SELECT value FROM app_metadata WHERE key = $1', ['reference_seed_v2_review_required']);
+    const legacyMarker = await client.query('SELECT value FROM app_metadata WHERE key = $1', ['initial_seed_complete']);
+    if (reviewMarker.rows[0]?.value === 'true' || legacyMarker.rows[0]?.value === 'true') {
+      await client.query('COMMIT');
+      console.warn('[SEED] Legacy seed marker topildi. Administrator tahrirlari yoki o‘chirilgan yozuvlarni tiklab yubormaslik uchun avtomatik backfill bajarilmadi; bazani alohida audit qilish kerak.');
+      return { success: true, skipped: true, reviewRequired: true };
+    }
+
+    const existingData = await client.query(`
+      SELECT
+        (SELECT COUNT(*) FROM faculties) AS faculties,
+        (SELECT COUNT(*) FROM departments) AS departments,
+        (SELECT COUNT(*) FROM clinical_bases) AS clinical_bases,
+        (SELECT COUNT(*) FROM rooms) AS rooms,
+        (SELECT COUNT(*) FROM academic_calendars) AS academic_calendars,
+        (SELECT COUNT(*) FROM student_services) AS student_services,
+        (SELECT COUNT(*) FROM books) AS books;
+    `);
+    if (Object.values(existingData.rows[0]).some((count) => Number(count) > 0)) {
+      await client.query(
+        `INSERT INTO app_metadata (key, value) VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
+        ['reference_seed_v2_review_required', 'true']
+      );
+      await client.query('COMMIT');
+      console.warn('[SEED] Mavjud ma’lumotlar topildi, lekin seed versiyasi aniqlanmadi. Ma’lumotlarni qayta yozish yoki eski yozuvlarni tiklash xavfi sabab avtomatik backfill to‘xtatildi; manual audit talab qilinadi.');
+      return { success: true, skipped: true, reviewRequired: true };
+    }
+
     // 2. Seed Faculties
     const instituteData = JSON.parse(
       fs.readFileSync(path.join(__dirname, '../data/verified_institute.json'), 'utf-8')
