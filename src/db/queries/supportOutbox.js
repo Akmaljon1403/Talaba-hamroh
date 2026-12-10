@@ -185,8 +185,8 @@ export async function markSupportDeliveryRetry(deliveryId, { delaySeconds, error
   );
 }
 
-export async function markSupportDeliveryFailed(deliveryId, error) {
-  const pool = getPool();
+export async function markSupportDeliveryFailed(deliveryId, error, poolOverride = null) {
+  const pool = poolOverride || getPool();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
