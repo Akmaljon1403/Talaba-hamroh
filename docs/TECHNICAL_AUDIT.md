@@ -89,3 +89,14 @@ The following initial hardening changes have been implemented on the audit branc
 **Verification:** GitHub Actions run for commit `b1e11238e5e3b2c3bd07daecda39e7d15d11c105` completed successfully. This verifies the repository's automated test suite on that commit; it does not replace production database or Render verification.
 
 Remaining high-priority work includes durable workflow state, transactional support-message delivery/outbox, resumable broadcast jobs, migration file/version organization, and idempotent seed repair.
+
+
+### Additional database hardening completed
+
+- Startup migrations now use a transaction-scoped PostgreSQL advisory lock, apply ordered migration versions, and include a versioned support-conversation migration.
+- Migration execution is injectable for isolated tests; tests cover ordering, skip behavior, advisory-lock use, rollback, and connection release.
+- Seed initialization uses its own advisory lock to prevent overlapping Render instances from inserting duplicate reference data.
+- Seed conflicts no longer overwrite existing faculty, department, or student-service values.
+- **Legacy seed safety:** older installations may have a global seed marker that was also set for partially populated databases. Automatically rerunning seed data could recreate records intentionally renamed or deleted by administrators. For that reason, the new seed flow does not automatically backfill legacy databases with existing data or legacy markers; it marks them for manual review instead. A production data inventory is required before any legacy backfill.
+
+The migration and seed changes are additive and do not run against the production database during this repository audit.
