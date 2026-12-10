@@ -89,3 +89,14 @@ export async function deleteSupportWorkflowStatesForConversation(userId, convers
     [id, conversation]
   );
 }
+
+export async function getActiveWorkflowStates(userId) {
+  const id = validateUserId(userId);
+  const result = await query(
+    `SELECT scope, state
+       FROM user_workflow_states
+      WHERE user_id = $1 AND expires_at > CURRENT_TIMESTAMP`,
+    [id]
+  );
+  return Object.fromEntries(result.rows.map((row) => [row.scope, row.state]));
+}
