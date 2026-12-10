@@ -9,7 +9,8 @@ const __dirname = path.dirname(__filename);
 const MIGRATIONS = [
   { version: '001_initial_schema', file: 'schema.sql' },
   { version: '002_support_conversations', file: path.join('migrations', '002_support_conversations.sql') },
-  { version: '003_durable_workflow_states', file: path.join('migrations', '003_durable_workflow_states.sql') }
+  { version: '003_durable_workflow_states', file: path.join('migrations', '003_durable_workflow_states.sql') },
+  { version: '004_durable_broadcast_jobs', file: path.join('migrations', '004_durable_broadcast_jobs.sql') }
 ];
 
 export async function runMigrations(poolOverride = null) {
