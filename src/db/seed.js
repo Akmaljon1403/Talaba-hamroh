@@ -20,33 +20,10 @@ export async function seedDatabase() {
   try {
     await client.query('BEGIN');
 
-    const seedMarker = await client.query('SELECT value FROM app_metadata WHERE key = $1', ['initial_seed_complete']);
+    const seedMarker = await client.query('SELECT value FROM app_metadata WHERE key = $1', ['reference_seed_v2_complete']);
     if (seedMarker.rows[0]?.value === 'true') {
       await client.query('COMMIT');
-      console.log('[SEED] Boshlang‘ich ma’lumotlar allaqachon yuklangan; admin tahrirlarini saqlash uchun qayta seed o‘tkazilmadi.');
-      return { success: true, skipped: true };
-    }
-
-    // Existing databases have already been seeded by earlier deployments. Mark them as initialized
-    // instead of re-applying JSON defaults that could overwrite admin edits or recreate renamed rows.
-    const existingData = await client.query(`
-      SELECT
-        (SELECT COUNT(*) FROM faculties) AS faculties,
-        (SELECT COUNT(*) FROM departments) AS departments,
-        (SELECT COUNT(*) FROM clinical_bases) AS clinical_bases,
-        (SELECT COUNT(*) FROM rooms) AS rooms,
-        (SELECT COUNT(*) FROM academic_calendars) AS academic_calendars,
-        (SELECT COUNT(*) FROM student_services) AS student_services,
-        (SELECT COUNT(*) FROM books) AS books;
-    `);
-    if (Object.values(existingData.rows[0]).some((count) => Number(count) > 0)) {
-      await client.query(
-        `INSERT INTO app_metadata (key, value) VALUES ($1, $2)
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
-        ['initial_seed_complete', 'true']
-      );
-      await client.query('COMMIT');
-      console.log('[SEED] Mavjud baza aniqlangan; eski JSON ma’lumotlari qayta yozilmadi.');
+      console.log('[SEED] Seed v2 allaqachon bajarilgan; mavjud ma’lumotlar o‘zgartirilmadi.');
       return { success: true, skipped: true };
     }
 
@@ -57,16 +34,17 @@ export async function seedDatabase() {
 
     const facultyMap = new Map();
     for (const fac of instituteData.faculties) {
-      const res = await client.query(
+      const inserted = await client.query(
         `INSERT INTO faculties (name, dean_name, description)
          VALUES ($1, $2, $3)
-         ON CONFLICT (name) DO UPDATE SET
-           dean_name = EXCLUDED.dean_name,
-           description = EXCLUDED.description
-         RETURNING id, name;`,
+         ON CONFLICT (name) DO NOTHING
+         RETURNING id;`,
         [fac.name, fac.dean, `Yo'nalishlar: ${fac.directions.join(', ')}`]
       );
-      facultyMap.set(fac.name, res.rows[0].id);
+      const facultyId = inserted.rows[0]?.id
+        ?? (await client.query('SELECT id FROM faculties WHERE name = $1 LIMIT 1', [fac.name])).rows[0]?.id;
+      if (!facultyId) throw new Error(`Fakultet ID aniqlanmadi: ${fac.name}`);
+      facultyMap.set(fac.name, facultyId);
     }
     console.log(`[SEED] ${facultyMap.size} ta fakultet kiritildi/yangilandi.`);
 
@@ -95,13 +73,8 @@ export async function seedDatabase() {
         );
         deptId = ins.rows[0].id;
       } else {
+        // Keep existing rows untouched so administrator edits are never overwritten by seed data.
         deptId = deptRes.rows[0].id;
-        if (d.headName || d.contactPhone) {
-          await client.query(
-            `UPDATE departments SET head_name = COALESCE($1, head_name), contact_phone = COALESCE($2, contact_phone) WHERE id = $3;`,
-            [d.headName, d.contactPhone, deptId]
-          );
-        }
       }
       deptMap.set(`${d.name}_${d.level}`, deptId);
 
@@ -230,12 +203,7 @@ export async function seedDatabase() {
       await client.query(
         `INSERT INTO student_services (category, title, short_description, content, source_url)
          VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (category) DO UPDATE SET
-           title = EXCLUDED.title,
-           short_description = EXCLUDED.short_description,
-           content = EXCLUDED.content,
-           source_url = EXCLUDED.source_url,
-           updated_at = CURRENT_TIMESTAMP;`,
+         ON CONFLICT (category) DO NOTHING;`,
         [s.category, s.title, s.shortDescription, s.content, s.sourceUrl]
       );
     }
@@ -316,7 +284,7 @@ export async function seedDatabase() {
     await client.query(
       `INSERT INTO app_metadata (key, value) VALUES ($1, $2)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
-      ['initial_seed_complete', 'true']
+      ['reference_seed_v2_complete', 'true']
     );
     await client.query('COMMIT');
     console.log('[SEED] Ma\'lumotlar bazasi muvaffaqiyatli to\'ldirildi (100% verified seed complete)!');
