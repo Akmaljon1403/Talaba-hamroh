@@ -5,7 +5,11 @@ import {
   markBroadcastRecipientRetry,
   markBroadcastRecipientFailed
 } from '../../db/queries/broadcastJobs.js';
-import { escapeHtml } from '../utils/formatters.js';
+import {
+  getTelegramErrorCode,
+  isRetryableTelegramError,
+  getBroadcastRetryDelay
+} from '../utils/telegramErrors.js';
 
 const WORKER_LOCK_ID = 724681239403n;
 const IDLE_DELAY_MS = 1500;
@@ -13,28 +17,6 @@ const SEND_INTERVAL_MS = 50;
 const MAX_ATTEMPTS = 5;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function getTelegramErrorCode(error) {
-  return Number(error?.error_code || error?.error?.error_code || 0);
-}
-
-function getRetryAfter(error) {
-  const seconds = Number(
-    error?.parameters?.retry_after ??
-    error?.error?.parameters?.retry_after ??
-    error?.payload?.parameters?.retry_after
-  );
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
-}
-
-function getErrorMessage(error) {
-  return String(error?.description || error?.message || 'Telegram delivery failed').slice(0, 500);
-}
-
-function isRetryable(error) {
-  const code = getTelegramErrorCode(error);
-  return code === 429 || code >= 500 || code === 0;
-}
 
 export function startBroadcastWorker(api) {
   let stopped = false;
@@ -83,14 +65,13 @@ export function startBroadcastWorker(api) {
         }
 
         try {
-          const message = `📢 <b>INSTITUT RASMIY E'LONI:</b>\\n\\n${escapeHtml(recipient.message_text)}`;
-          await api.sendMessage(recipient.user_id, message, { parse_mode: 'HTML' });
+          const message = `📢 INSTITUT RASMIY E'LONI:\n\n${recipient.message_text}`;
+          await api.sendMessage(recipient.user_id, message);
           await markBroadcastRecipientSent(recipient.id);
         } catch (error) {
           const message = getErrorMessage(error);
-          if (isRetryable(error) && Number(recipient.attempts) < MAX_ATTEMPTS) {
-            const retryAfter = getRetryAfter(error);
-            const backoff = retryAfter || Math.min(900, 15 * (2 ** (Number(recipient.attempts) - 1)));
+          if (isRetryableTelegramError(error) && Number(recipient.attempts) < MAX_ATTEMPTS) {
+            const backoff = getBroadcastRetryDelay(error, recipient.attempts);
             await markBroadcastRecipientRetry(recipient.id, {
               delaySeconds: backoff,
               error: message
