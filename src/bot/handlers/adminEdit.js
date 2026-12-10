@@ -356,7 +356,7 @@ export async function handleAdminEditCancel(ctx) {
 
 export async function processAdminEditInput(ctx) {
   const userId = ctx.from?.id;
-  const state = userId ? await getWorkflowState(userId, 'admin_edit') : null;
+  const state = userId ? (ctx.workflowStates ? ctx.workflowStates.admin_edit : await getWorkflowState(userId, 'admin_edit')) : null;
   if (!state || state.scope !== 'admin_edit') return false;
 
   if (!ctx.isAdmin) {
