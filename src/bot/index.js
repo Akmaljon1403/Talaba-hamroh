@@ -73,6 +73,7 @@ import {
   processSupportMessage,
   cancelSupportMode
 } from './handlers/support.js';
+import { startBroadcastWorker } from './workers/broadcastWorker.js';
 
 export function createBot(token = config.botToken) {
   if (!token) {
@@ -134,6 +135,7 @@ export function createBot(token = config.botToken) {
   bot.command('help', handleHelp);
   bot.command('cancel', async (ctx) => {
     if (await cancelSupportMode(ctx)) return;
+    if (await processAdminInput(ctx)) return;
     if (await processAdminEditInput(ctx)) return;
     await handleCancel(ctx);
   });
@@ -280,11 +282,9 @@ export function createBot(token = config.botToken) {
     const adminEditHandled = await processAdminEditInput(ctx);
     if (adminEditHandled) return;
 
-    // Check if in admin input mode
-    if (adminActionStates.has(userId)) {
-      const handled = await processAdminInput(ctx);
-      if (handled) return;
-    }
+    // Durable admin workflows are restored from PostgreSQL after process restarts.
+    const adminInputHandled = await processAdminInput(ctx);
+    if (adminInputHandled) return;
 
     // Check if in feedback mode
     if (feedbackStates.has(userId)) {
@@ -295,6 +295,9 @@ export function createBot(token = config.botToken) {
     // Default: treat as search query!
     await executeSearch(ctx, ctx.message.text);
   });
+
+  // PostgreSQL-backed queue worker resumes pending broadcasts after restarts.
+  bot.broadcastWorkerStop = startBroadcastWorker(bot.api);
 
   return bot;
 }
