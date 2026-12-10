@@ -152,6 +152,7 @@ export async function handleAdminBroadcastPrompt(ctx) {
   if (!ctx.isAdmin) return;
 
   await deleteWorkflowState(ctx.from.id, 'support');
+  await deleteWorkflowState(ctx.from.id, 'feedback');
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'broadcast' });
   const text = `📢 <b>Barcha talabalarga e'lon yuborish</b>\n\n` +
     `Yubormoqchi bo‘lgan e'lon matnini yozib yuboring.\n\n` +
@@ -200,6 +201,7 @@ export async function handleAdminAddBookPrompt(ctx) {
   if (!ctx.isAdmin) return;
 
   await deleteWorkflowState(ctx.from.id, 'support');
+  await deleteWorkflowState(ctx.from.id, 'feedback');
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_book' });
   const text = `➕ <b>Yangi Kitob Qo‘shish</b>\n\n` +
     `Kitob ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
@@ -217,6 +219,7 @@ export async function handleAdminAddTeacherPrompt(ctx) {
   if (!ctx.isAdmin) return;
 
   await deleteWorkflowState(ctx.from.id, 'support');
+  await deleteWorkflowState(ctx.from.id, 'feedback');
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_teacher' });
   const text = `👨‍🏫 <b>Yangi O‘qituvchi Qo‘shish</b>\n\n` +
     `O‘qituvchi ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
