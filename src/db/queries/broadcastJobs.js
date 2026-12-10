@@ -33,7 +33,9 @@ export async function createBroadcastJob({ createdBy, messageText }) {
 
     await client.query(
       `UPDATE broadcast_jobs
-          SET total_recipients = $2
+          SET total_recipients = $2,
+              status = CASE WHEN $2 = 0 THEN 'completed' ELSE 'queued' END,
+              completed_at = CASE WHEN $2 = 0 THEN CURRENT_TIMESTAMP ELSE NULL END
         WHERE id = $1`,
       [jobId, recipientsResult.rowCount]
     );
