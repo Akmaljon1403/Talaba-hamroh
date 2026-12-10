@@ -1,13 +1,15 @@
 import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
 import { config } from '../../config/env.js';
-import { enqueueSupportMessage, enqueueSupportNotification } from '../../db/queries/supportOutbox.js';
+import {
+  enqueueSupportMessage,
+  closeSupportConversationAndQueueNotification
+} from '../../db/queries/supportOutbox.js';
 import { getMainKeyboard, getCancelKeyboard } from '../keyboards/main.js';
 import {
   setWorkflowState,
   getWorkflowState,
-  deleteWorkflowState,
-  deleteSupportWorkflowStatesForConversation
+  deleteWorkflowState
 } from '../../db/queries/workflowStates.js';
 
 const SUPPORT_MAX_LENGTH = 2500;
@@ -296,31 +298,20 @@ export async function handleSupportClose(ctx, conversationId) {
     return;
   }
 
-  const result = await query(
-    `UPDATE support_conversations
-        SET status = 'closed', closed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1 AND status = 'open'
-      RETURNING user_id`,
-    [conversationId]
-  );
-  if (!result.rowCount) {
-    await ctx.answerCallbackQuery('Suhbat allaqachon yopilgan yoki topilmadi.', { show_alert: true });
-    return;
-  }
-
-  await deleteSupportWorkflowStatesForConversation(result.rows[0].user_id, conversationId);
-
   try {
-    await enqueueSupportNotification({
+    const closed = await closeSupportConversationAndQueueNotification(
       conversationId,
-      recipientId: result.rows[0].user_id,
-      messageText: '✅ Administrator yordam suhbatini yakunladi. Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.'
-    });
+      '✅ Administrator yordam suhbatini yakunladi. Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.'
+    );
+    if (!closed) {
+      await ctx.answerCallbackQuery('Suhbat allaqachon yopilgan yoki topilmadi.', { show_alert: true });
+      return;
+    }
+    await ctx.answerCallbackQuery('Suhbat yopildi. Bildirishnoma yuborish navbatiga qo‘yildi.');
   } catch (error) {
-    console.warn('[SUPPORT] Could not queue conversation close notification:', error.message);
+    console.error('[SUPPORT] Failed to close conversation and queue notification:', error.message);
+    await ctx.answerCallbackQuery('Suhbatni yopishda xatolik yuz berdi. Qayta urinib ko‘ring.', { show_alert: true });
   }
-
-  await ctx.answerCallbackQuery('Suhbat yopildi.');
 }
 
 export async function cancelSupportMode(ctx) {
