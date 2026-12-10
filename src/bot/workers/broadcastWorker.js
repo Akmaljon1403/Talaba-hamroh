@@ -50,6 +50,13 @@ export function startBroadcastWorker(api) {
       if (stopped) return;
       console.info('[BROADCAST WORKER] Durable broadcast worker started.');
       while (!stopped) {
+        try {
+          await lockClient.query('SELECT 1');
+        } catch (error) {
+          console.error('[BROADCAST WORKER] Leadership connection lost; stopping this worker:', error.message);
+          break;
+        }
+
         let recipient;
         try {
           recipient = await claimNextBroadcastRecipient();
