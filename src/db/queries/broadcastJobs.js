@@ -183,3 +183,15 @@ export async function getBroadcastJob(jobId) {
   );
   return result.rows[0] || null;
 }
+
+export async function getRecentBroadcastJobs(limit = 5) {
+  const safeLimit = Math.max(1, Math.min(20, Number.parseInt(limit, 10) || 5));
+  const result = await query(
+    `SELECT id, status, total_recipients, sent_count, failed_count, created_at, completed_at
+       FROM broadcast_jobs
+      ORDER BY created_at DESC
+      LIMIT $1`,
+    [safeLimit]
+  );
+  return result.rows;
+}
