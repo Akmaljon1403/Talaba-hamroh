@@ -134,8 +134,8 @@ export function createBot(token = config.botToken) {
   bot.command('help', handleHelp);
   bot.command('cancel', async (ctx) => {
     if (await processAdminInput(ctx)) return;
-    if (await cancelSupportMode(ctx)) return;
     if (await processAdminEditInput(ctx)) return;
+    if (await cancelSupportMode(ctx)) return;
     await handleCancel(ctx);
   });
   bot.command('admin', handleAdminPanel);
@@ -155,6 +155,8 @@ export function createBot(token = config.botToken) {
   });
   bot.hears('⚙️ Admin boshqaruvi', handleAdminPanel);
   bot.hears('❌ Bekor qilish', async (ctx) => {
+    if (await processAdminInput(ctx)) return;
+    if (await processAdminEditInput(ctx)) return;
     if (await cancelSupportMode(ctx)) return;
     await handleCancel(ctx);
   });
