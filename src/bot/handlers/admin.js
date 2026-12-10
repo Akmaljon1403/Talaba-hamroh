@@ -10,13 +10,10 @@ import { addTeacher } from '../../db/queries/teachers.js';
 import { getAllDepartments } from '../../db/queries/departments.js';
 import { escapeHtml } from '../utils/formatters.js';
 
-export const adminActionStates = new Map();
-
 export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
     const workflow = await getWorkflowState(ctx.from.id, 'admin');
     if (workflow?.scope === 'admin') await deleteWorkflowState(ctx.from.id, 'admin');
-    adminActionStates.delete(ctx.from.id);
   }
 
   if (!ctx.isAdmin) {
@@ -154,6 +151,7 @@ export async function handleAdminMarkFeedback(ctx, feedbackId) {
 export async function handleAdminBroadcastPrompt(ctx) {
   if (!ctx.isAdmin) return;
 
+  await deleteWorkflowState(ctx.from.id, 'support');
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'broadcast' });
   const text = `📢 <b>Barcha talabalarga e'lon yuborish</b>\n\n` +
     `Yubormoqchi bo‘lgan e'lon matnini yozib yuboring.\n\n` +
@@ -201,7 +199,8 @@ export async function handleAdminBroadcastStatus(ctx) {
 export async function handleAdminAddBookPrompt(ctx) {
   if (!ctx.isAdmin) return;
 
-  adminActionStates.set(ctx.from.id, { action: 'add_book' });
+  await deleteWorkflowState(ctx.from.id, 'support');
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_book' });
   const text = `➕ <b>Yangi Kitob Qo‘shish</b>\n\n` +
     `Kitob ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
     `<code>Kitob nomi | Muallif | Kurs (1-6) | Fan nomi | Havola (URL)</code>\n\n` +
@@ -217,7 +216,8 @@ export async function handleAdminAddBookPrompt(ctx) {
 export async function handleAdminAddTeacherPrompt(ctx) {
   if (!ctx.isAdmin) return;
 
-  adminActionStates.set(ctx.from.id, { action: 'add_teacher' });
+  await deleteWorkflowState(ctx.from.id, 'support');
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_teacher' });
   const text = `👨‍🏫 <b>Yangi O‘qituvchi Qo‘shish</b>\n\n` +
     `O‘qituvchi ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
     `<code>F.I.Sh | Kafedra nomi | Lavozimi | Rasmiy telefon/aloqa</code>\n\n` +
@@ -233,21 +233,16 @@ export async function handleAdminAddTeacherPrompt(ctx) {
 export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
-  const persistedState = ctx.isAdmin ? await getWorkflowState(userId, 'admin') : null;
-  const state = persistedState?.scope === 'admin' ? persistedState : adminActionStates.get(userId);
+  if (!ctx.isAdmin) return false;
+  const persistedState = await getWorkflowState(userId, 'admin');
+  const state = persistedState?.scope === 'admin' ? persistedState : null;
   if (!state) return false;
-  if (!ctx.isAdmin) {
-    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId, 'admin');
-    adminActionStates.delete(userId);
-    return false;
-  }
 
   const text = ctx.message?.text;
   if (!text) return false;
 
   if (text === '/cancel' || text === '❌ Bekor qilish') {
-    adminActionStates.delete(userId);
-    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId, 'admin');
+    await deleteWorkflowState(userId, 'admin');
     await ctx.reply('Admin amali bekor qilindi.');
     await handleAdminPanel(ctx);
     return true;
@@ -255,8 +250,7 @@ export async function processAdminInput(ctx) {
 
   // 1. Broadcast
   if (state.action === 'broadcast') {
-    adminActionStates.delete(userId);
-    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId, 'admin');
+    await deleteWorkflowState(userId, 'admin');
 
     try {
       const job = await createBroadcastJob({ createdBy: userId, messageText: text });
@@ -273,7 +267,6 @@ export async function processAdminInput(ctx) {
 
   // 2. Add Book
   if (state.action === 'add_book') {
-    adminActionStates.delete(userId);
     const parts = text.split('|').map(s => s.trim());
     if (parts.length < 5) {
       await ctx.reply('⚠️ Format noto‘g‘ri. Kamida 5 ta qism | belgisi bilan ajratilishi kerak.');
@@ -299,7 +292,6 @@ export async function processAdminInput(ctx) {
 
   // 3. Add Teacher
   if (state.action === 'add_teacher') {
-    adminActionStates.delete(userId);
     const parts = text.split('|').map(s => s.trim());
     if (parts.length < 3) {
       await ctx.reply('⚠️ Format noto‘g‘ri. Kamida: F.I.Sh | Kafedra | Lavozim');
