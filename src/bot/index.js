@@ -133,8 +133,8 @@ export function createBot(token = config.botToken) {
   bot.command('start', handleStart);
   bot.command('help', handleHelp);
   bot.command('cancel', async (ctx) => {
-    if (await cancelSupportMode(ctx)) return;
     if (await processAdminInput(ctx)) return;
+    if (await cancelSupportMode(ctx)) return;
     if (await processAdminEditInput(ctx)) return;
     await handleCancel(ctx);
   });
@@ -274,17 +274,16 @@ export function createBot(token = config.botToken) {
     const userId = ctx.from?.id;
     if (!userId) return;
 
-    // Active support chat takes priority over generic search and other text workflows.
-    const supportHandled = await processSupportMessage(ctx);
-    if (supportHandled) return;
+    // Administrator text-entry workflows are persisted and mutually exclusive with support reply mode.
+    const adminInputHandled = await processAdminInput(ctx);
+    if (adminInputHandled) return;
 
-    // Resolve the most recently selected admin data-edit field first.
+    // Resolve an active administrator data-edit field before support or search.
     const adminEditHandled = await processAdminEditInput(ctx);
     if (adminEditHandled) return;
 
-    // Durable admin workflows are restored from PostgreSQL after process restarts.
-    const adminInputHandled = await processAdminInput(ctx);
-    if (adminInputHandled) return;
+    const supportHandled = await processSupportMessage(ctx);
+    if (supportHandled) return;
 
     // Check if in feedback mode
     if (feedbackStates.has(userId)) {
