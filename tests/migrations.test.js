@@ -47,7 +47,8 @@ test('migration runner serializes and applies ordered migrations exactly once', 
     '001_initial_schema',
     '002_support_conversations',
     '003_durable_workflow_states',
-    '004_durable_broadcast_jobs'
+    '004_durable_broadcast_jobs',
+    '005_scoped_workflow_states'
   ]);
   assert.equal(fake.released, true);
 
@@ -70,12 +71,14 @@ test('migration runner serializes and applies ordered migrations exactly once', 
   const supportSchemaExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations')).length;
   const workflowSchemaExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS user_workflow_states')).length;
   const broadcastSchemaExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS broadcast_jobs')).length;
+  const scopedStateMigration = sqlCalls.some((sql) => sql.includes('ADD CONSTRAINT user_workflow_states_pkey PRIMARY KEY (user_id, scope)'));
   assert.equal(firstMigrationExecutions, 1);
   // The initial schema contains these tables for fresh installs, and migration 002
   // repeats the idempotent DDL to upgrade databases created before support was added.
   assert.equal(supportSchemaExecutions, 2);
   assert.equal(workflowSchemaExecutions, 1);
   assert.equal(broadcastSchemaExecutions, 1);
+  assert.equal(scopedStateMigration, true);
 });
 
 test('migration runner skips already applied versions', async () => {
@@ -84,6 +87,7 @@ test('migration runner skips already applied versions', async () => {
   fake.appliedVersions.add('002_support_conversations');
   fake.appliedVersions.add('003_durable_workflow_states');
   fake.appliedVersions.add('004_durable_broadcast_jobs');
+  fake.appliedVersions.add('005_scoped_workflow_states');
 
   const result = await runMigrations(fake.pool);
   assert.deepEqual(result, { success: true });
