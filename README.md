@@ -14,6 +14,7 @@
 - Talaba–administrator o‘rtasida bot orqali yordam suhbati.
 - Telegram ichidagi administrator paneli, statistika, kontent qo‘shish va ma’lumotlarni tahrirlash.
 - PostgreSQL’da saqlanadigan, qayta ishga tushganda tiklanadigan administrator e’lonlari navbati; yetkazilish holati va xatolarni qayta urinish.
+- Talaba xabarlari va administrator javoblarini avval bazada saqlab, keyin Telegram orqali yetkazadigan yordam xabarlari outbox tizimi.
 - Yordam suhbati hamda administratorning e’lon, kitob va o‘qituvchi kiritish jarayonlari uchun doimiy workflow holatlari.
 
 Ma’lumotlarning dolzarbligi tegishli rasmiy manbalar hamda administratorlar tomonidan yangilab borilishiga bog‘liq.
