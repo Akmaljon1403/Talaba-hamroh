@@ -132,12 +132,31 @@ export function createBot(token = config.botToken) {
   bot.use(async (ctx, next) => {
     if (ctx.from?.id && ctx.message?.text !== undefined) {
       ctx.workflowStates = await getActiveWorkflowStates(ctx.from.id);
+      const menuNavigation = new Set([
+        '🏛 Institut haqida',
+        '📍 Manzil va xonalar',
+        '👨‍🏫 O‘qituvchilar',
+        '📚 Elektron kutubxona',
+        '📅 O‘quv jadvali',
+        '💡 Talaba xizmatlari',
+        '🔍 Qidiruv',
+        '✍️ Fikr bildirish',
+        '🆘 Administratordan yordam',
+        '⚙️ Admin boshqaruvi'
+      ]);
+      if (menuNavigation.has(ctx.message.text)) {
+        await deleteWorkflowState(ctx.from.id);
+        ctx.workflowStates = {};
+      }
     }
     await next();
   });
 
   // Commands
-  bot.command('start', handleStart);
+  bot.command('start', async (ctx) => {
+    if (ctx.from?.id) await deleteWorkflowState(ctx.from.id);
+    await handleStart(ctx);
+  });
   bot.command('help', handleHelp);
   bot.command('cancel', async (ctx) => {
     if (await processAdminInput(ctx)) return;
@@ -169,6 +188,7 @@ export function createBot(token = config.botToken) {
 
   // Inline callback query routers
   bot.callbackQuery('menu_home', async (ctx) => {
+    if (ctx.from?.id) await deleteWorkflowState(ctx.from.id);
     await ctx.answerCallbackQuery();
     await handleStart(ctx);
   });
