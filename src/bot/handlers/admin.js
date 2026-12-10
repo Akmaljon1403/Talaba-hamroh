@@ -3,8 +3,8 @@ import { getAdminKeyboard } from '../keyboards/admin.js';
 import { getDashboardStats } from '../../db/queries/stats.js';
 import { getUnansweredQuestions, resolveUnansweredQuestion } from '../../db/queries/unanswered.js';
 import { getRecentFeedback, markFeedbackReviewed } from '../../db/queries/feedback.js';
-import { getAllUserIds } from '../../db/queries/users.js';
-import { createAnnouncement } from '../../db/queries/announcements.js';
+import { createBroadcastJob } from '../../db/queries/broadcastJobs.js';
+import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 import { addBook } from '../../db/queries/books.js';
 import { addTeacher } from '../../db/queries/teachers.js';
 import { getAllDepartments } from '../../db/queries/departments.js';
@@ -13,6 +13,12 @@ import { escapeHtml } from '../utils/formatters.js';
 export const adminActionStates = new Map();
 
 export async function handleAdminPanel(ctx) {
+  if (ctx.from?.id && ctx.isAdmin) {
+    const workflow = await getWorkflowState(ctx.from.id);
+    if (workflow?.scope === 'admin') await deleteWorkflowState(ctx.from.id);
+    adminActionStates.delete(ctx.from.id);
+  }
+
   if (!ctx.isAdmin) {
     if (ctx.callbackQuery) {
       await ctx.answerCallbackQuery('Sizda admin ruxsati yo‘q.');
@@ -148,7 +154,7 @@ export async function handleAdminMarkFeedback(ctx, feedbackId) {
 export async function handleAdminBroadcastPrompt(ctx) {
   if (!ctx.isAdmin) return;
 
-  adminActionStates.set(ctx.from.id, { action: 'broadcast' });
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'broadcast' });
   const text = `📢 <b>Barcha talabalarga e'lon yuborish</b>\n\n` +
     `Yubormoqchi bo‘lgan e'lon matnini yozib yuboring.\n\n` +
     `<i>Diqqat: Ushbu xabar botning barcha foydalanuvchilariga yetkaziladi. Bekor qilish uchun /cancel deb yozing.</i>`;
@@ -192,14 +198,22 @@ export async function handleAdminAddTeacherPrompt(ctx) {
 
 export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
-  const state = adminActionStates.get(userId);
+  if (!userId) return false;
+  const persistedState = await getWorkflowState(userId);
+  const state = persistedState?.scope === 'admin' ? persistedState : adminActionStates.get(userId);
   if (!state) return false;
+  if (!ctx.isAdmin) {
+    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId);
+    adminActionStates.delete(userId);
+    return false;
+  }
 
   const text = ctx.message?.text;
   if (!text) return false;
 
   if (text === '/cancel' || text === '❌ Bekor qilish') {
     adminActionStates.delete(userId);
+    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId);
     await ctx.reply('Admin amali bekor qilindi.');
     await handleAdminPanel(ctx);
     return true;
@@ -208,30 +222,17 @@ export async function processAdminInput(ctx) {
   // 1. Broadcast
   if (state.action === 'broadcast') {
     adminActionStates.delete(userId);
-    const userIds = await getAllUserIds();
-    await ctx.reply(`📢 E'lon ${userIds.length} ta foydalanuvchiga yuborilmoqda...`);
+    if (persistedState?.scope === 'admin') await deleteWorkflowState(userId);
 
-    let sentCount = 0;
-    for (const uid of userIds) {
-      try {
-        await ctx.api.sendMessage(
-          uid,
-          `📢 <b>INSTITUT RASMIY E'LONI:</b>\n\n${escapeHtml(text)}`,
-          { parse_mode: 'HTML' }
-        );
-        sentCount++;
-      } catch (e) {
-        // user may have blocked bot
-      }
+    try {
+      const job = await createBroadcastJob({ createdBy: userId, messageText: text });
+      await ctx.reply(
+        `✅ E'lon yuborish navbatga qo‘yildi.\\n\\n🆔 Vazifa: #${job.id}\\n👥 Qabul qiluvchilar: ${job.totalRecipients}\\n\\nYuborish jarayoni avtomatik davom etadi. Natija bazada saqlanadi.`
+      );
+    } catch (error) {
+      await ctx.reply(`⚠️ E'lon navbatga qo‘yilmadi: ${escapeHtml(error.message)}`);
     }
 
-    await createAnnouncement({
-      title: 'Admin e\'loni',
-      content: text,
-      createdBy: userId
-    });
-
-    await ctx.reply(`✅ E'lon muvaffaqiyatli ${sentCount} ta talabaga yetkazildi!`);
     await handleAdminPanel(ctx);
     return true;
   }
