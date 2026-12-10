@@ -53,19 +53,23 @@ test('migration runner serializes and applies ordered migrations exactly once', 
   const beginIndex = sqlCalls.indexOf('BEGIN');
   const lockIndex = sqlCalls.findIndex((sql) => sql.includes('pg_advisory_xact_lock'));
   const schemaIndex = sqlCalls.findIndex((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties'));
-  const supportIndex = sqlCalls.findIndex((sql, index) => index > schemaIndex && sql.includes('CREATE TABLE IF NOT EXISTS support_conversations') && !sql.includes('CREATE TABLE IF NOT EXISTS faculties'));
+  const supportVersionInsertIndex = fake.calls.findIndex((call) =>
+    call.sql.startsWith('INSERT INTO schema_migrations') && call.params[0] === '002_support_conversations'
+  );
   const commitIndex = sqlCalls.indexOf('COMMIT');
 
   assert.ok(beginIndex >= 0);
   assert.ok(lockIndex > beginIndex);
   assert.ok(schemaIndex > lockIndex);
-  assert.ok(supportIndex > schemaIndex);
-  assert.ok(commitIndex > supportIndex);
+  assert.ok(supportVersionInsertIndex > schemaIndex);
+  assert.ok(commitIndex > supportVersionInsertIndex);
 
   const firstMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS faculties')).length;
-  const secondMigrationExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations') && !sql.includes('CREATE TABLE IF NOT EXISTS faculties')).length;
+  const supportSchemaExecutions = sqlCalls.filter((sql) => sql.includes('CREATE TABLE IF NOT EXISTS support_conversations')).length;
   assert.equal(firstMigrationExecutions, 1);
-  assert.equal(secondMigrationExecutions, 1);
+  // The initial schema contains these tables for fresh installs, and migration 002
+  // repeats the idempotent DDL to upgrade databases created before support was added.
+  assert.equal(supportSchemaExecutions, 2);
 });
 
 test('migration runner skips already applied versions', async () => {
