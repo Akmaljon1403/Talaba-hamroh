@@ -13,6 +13,10 @@ export async function runMigrations() {
     console.log('[MIGRATION] Ma\'lumotlar bazasi sxemasini tekshirish boshlandi...');
     await client.query('BEGIN');
 
+    // Render may briefly run old and new instances together during deploys.
+    // Serialize schema changes across instances for the lifetime of this transaction.
+    await client.query('SELECT pg_advisory_xact_lock(724681239401::bigint)');
+
     // Create schema_migrations table if not exists
     await client.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
