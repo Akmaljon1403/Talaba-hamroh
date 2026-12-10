@@ -2,12 +2,15 @@ import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
 import { config } from '../../config/env.js';
 import { getMainKeyboard, getCancelKeyboard } from '../keyboards/main.js';
+import {
+  setWorkflowState,
+  getWorkflowState,
+  deleteWorkflowState,
+  deleteSupportWorkflowStatesForConversation
+} from '../../db/queries/workflowStates.js';
 
 const SUPPORT_MAX_LENGTH = 2500;
 const ADMIN_REPLY_MAX_LENGTH = 3500;
-
-// In-memory input mode; conversation records themselves are persisted in PostgreSQL.
-const supportStates = new Map();
 
 export function escapeSupportHtml(value) {
   return String(value ?? '')
@@ -170,7 +173,7 @@ export async function handleSupportPrompt(ctx) {
 
   try {
     const existing = await findOpenConversation(userId);
-    supportStates.set(userId, { mode: 'user' });
+    await setWorkflowState(userId, { scope: 'support', mode: 'user' });
     const text = existing
       ? `🆘 <b>Administrator bilan suhbatingiz ochiq (#${existing.id}).</b>\n\nXabaringizni yozing — bot uni administratorga yetkazadi. Suhbatni davom ettirish yoki undan chiqish uchun shu yerdan foydalanishingiz mumkin.\n\n🔒 Administrator siz haqingizdagi ma’lumotlarni (ism, username va Telegram ID) ko‘radi. Uning shaxsiy akkaunti va Telegram IDsi sizga ko‘rsatilmaydi.\n\nBekor qilish: /cancel`
       : '🆘 <b>Administratordan yordam so‘rash</b>\n\nSavolingiz yoki muammoingizni bitta xabar qilib yozing. Bot uni administratorlarga yetkazadi. Suhbat davomida javoblarni shu bot orqali olasiz.\n\n🔒 Administrator siz haqingizdagi ma’lumotlarni (ism, username va Telegram ID) ko‘radi. Administratorning shaxsiy akkaunti va Telegram IDsi sizga ko‘rsatilmaydi.\n\nXabarni yuboring. Bekor qilish: /cancel';
@@ -277,7 +280,7 @@ export async function handleSupportReply(ctx, conversationId) {
     return;
   }
 
-  supportStates.set(ctx.from.id, { mode: 'admin_reply', conversationId: Number(conversationId) });
+  await setWorkflowState(ctx.from.id, { scope: 'support', mode: 'admin_reply', conversationId: Number(conversationId) });
   await ctx.answerCallbackQuery();
   await ctx.reply(
     `↩️ <b>#${conversationId} suhbatiga javob yozish</b>\n\nYuboradigan matningizni yozing. Talaba javobni botdan oladi; sizning shaxsiy akkauntingiz ko‘rsatilmaydi.\n\nBekor qilish: /cancel`,
@@ -303,14 +306,7 @@ export async function handleSupportClose(ctx, conversationId) {
     return;
   }
 
-  for (const [userId, state] of supportStates.entries()) {
-    if (state.mode === 'user' && Number(userId) === Number(result.rows[0].user_id)) {
-      supportStates.delete(userId);
-    }
-    if (state.mode === 'admin_reply' && state.conversationId === Number(conversationId)) {
-      supportStates.delete(userId);
-    }
-  }
+  await deleteSupportWorkflowStatesForConversation(result.rows[0].user_id, conversationId);
 
   try {
     await ctx.api.sendMessage(
@@ -327,9 +323,10 @@ export async function handleSupportClose(ctx, conversationId) {
 
 export async function cancelSupportMode(ctx) {
   const userId = ctx.from?.id;
-  if (!userId || !supportStates.has(userId)) return false;
-  const state = supportStates.get(userId);
-  supportStates.delete(userId);
+  if (!userId) return false;
+  const state = await getWorkflowState(userId);
+  if (!state || state.scope !== 'support') return false;
+  await deleteWorkflowState(userId);
   const message = state.mode === 'admin_reply'
     ? 'Javob yozish bekor qilindi. Suhbat o‘z holicha ochiq qoldi.'
     : 'Yordam yozish rejimidan chiqdingiz. Murojaatingiz bo‘lsa, «🆘 Administratordan yordam» tugmasi orqali davom ettiring.';
@@ -339,7 +336,8 @@ export async function cancelSupportMode(ctx) {
 
 export async function processSupportMessage(ctx) {
   const userId = ctx.from?.id;
-  const state = userId ? supportStates.get(userId) : null;
+  const storedState = userId ? await getWorkflowState(userId) : null;
+  const state = storedState?.scope === 'support' ? storedState : null;
   if (!state) return false;
 
   const rawText = ctx.message?.text;
@@ -367,12 +365,12 @@ export async function processSupportMessage(ctx) {
       [state.conversationId, userId]
     );
     if (!claim.rowCount) {
-      supportStates.delete(userId);
+      await deleteWorkflowState(userId);
       await ctx.reply('Bu suhbat yopilgan yoki topilmadi. Javob yozish rejimi tugatildi.');
       return true;
     }
     if (Number(claim.rows[0].assigned_admin_id) !== Number(userId)) {
-      supportStates.delete(userId);
+      await deleteWorkflowState(userId);
       await ctx.reply('Bu suhbatga boshqa administrator javob berishni boshlagan.');
       return true;
     }
@@ -410,7 +408,7 @@ export async function processSupportMessage(ctx) {
     }
 
     if (!config.adminIds.length) {
-      supportStates.delete(userId);
+      await deleteWorkflowState(userId);
       await ctx.reply('Administratorlar sozlanmagan. Keyinroq qayta urinib ko‘ring.');
       return true;
     }
