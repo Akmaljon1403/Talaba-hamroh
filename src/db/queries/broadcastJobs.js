@@ -1,0 +1,178 @@
+import { getPool, query } from '../pool.js';
+
+const MAX_ATTEMPTS = 5;
+
+export async function createBroadcastJob({ createdBy, messageText }) {
+  const adminId = Number(createdBy);
+  const body = String(messageText || '').trim();
+  if (!Number.isSafeInteger(adminId) || adminId <= 0) {
+    throw new Error('E’lon muallifi Telegram IDsi noto‘g‘ri.');
+  }
+  if (!body || body.length > 3500) {
+    throw new Error('E’lon matni 1–3500 belgidan iborat bo‘lishi kerak.');
+  }
+
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const jobResult = await client.query(
+      `INSERT INTO broadcast_jobs (created_by, message_text, status)
+       VALUES ($1, $2, 'queued')
+       RETURNING id`,
+      [adminId, body]
+    );
+    const jobId = jobResult.rows[0].id;
+
+    const recipientsResult = await client.query(
+      `INSERT INTO broadcast_recipients (job_id, user_id)
+       SELECT $1, id FROM users
+       ON CONFLICT (job_id, user_id) DO NOTHING`,
+      [jobId]
+    );
+
+    await client.query(
+      `UPDATE broadcast_jobs
+          SET total_recipients = $2
+        WHERE id = $1`,
+      [jobId, recipientsResult.rowCount]
+    );
+
+    await client.query(
+      `INSERT INTO announcements (title, content, target_audience, created_by)
+       VALUES ($1, $2, 'all', $3)`,
+      ["Admin e’loni", body, adminId]
+    );
+
+    await client.query('COMMIT');
+    return { id: jobId, totalRecipients: recipientsResult.rowCount };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) {
+      console.error('[BROADCAST] Rollback failed:', rollbackError.message);
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function claimNextBroadcastRecipient() {
+  await query(
+    `UPDATE broadcast_recipients
+        SET status = 'failed',
+            locked_at = NULL,
+            last_error = COALESCE(last_error, 'Worker lease expired after maximum attempts')
+      WHERE status = 'sending'
+        AND locked_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes'
+        AND attempts >= $1`,
+    [MAX_ATTEMPTS]
+  );
+
+  const result = await query(
+    `WITH candidate AS (
+       SELECT r.id
+         FROM broadcast_recipients r
+         JOIN broadcast_jobs j ON j.id = r.job_id
+        WHERE j.status IN ('queued', 'running')
+          AND r.attempts < $1
+          AND (
+            (r.status = 'pending' AND r.next_attempt_at <= CURRENT_TIMESTAMP)
+            OR
+            (r.status = 'sending' AND r.locked_at < CURRENT_TIMESTAMP - INTERVAL '2 minutes')
+          )
+        ORDER BY r.id
+        FOR UPDATE OF r SKIP LOCKED
+        LIMIT 1
+     )
+     UPDATE broadcast_recipients r
+        SET status = 'sending',
+            attempts = r.attempts + 1,
+            locked_at = CURRENT_TIMESTAMP
+       FROM candidate c
+      WHERE r.id = c.id
+     RETURNING r.id, r.job_id, r.user_id, r.attempts,
+               (SELECT message_text FROM broadcast_jobs WHERE id = r.job_id) AS message_text`,
+    [MAX_ATTEMPTS]
+  );
+
+  if (!result.rows[0]) return null;
+  await query(
+    `UPDATE broadcast_jobs
+        SET status = 'running', started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
+      WHERE id = $1 AND status = 'queued'`,
+    [result.rows[0].job_id]
+  );
+  return result.rows[0];
+}
+
+export async function markBroadcastRecipientSent(recipientId) {
+  const result = await query(
+    `UPDATE broadcast_recipients
+        SET status = 'sent', sent_at = CURRENT_TIMESTAMP, locked_at = NULL, last_error = NULL
+      WHERE id = $1 AND status = 'sending'`,
+    [recipientId]
+  );
+  if (result.rowCount) await refreshBroadcastJob(result.rows[0]?.job_id);
+}
+
+export async function markBroadcastRecipientRetry(recipientId, { delaySeconds, error }) {
+  const result = await query(
+    `UPDATE broadcast_recipients
+        SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'pending' END,
+            next_attempt_at = CURRENT_TIMESTAMP + ($2 * INTERVAL '1 second'),
+            locked_at = NULL,
+            last_error = LEFT($4, 500)
+      WHERE id = $1 AND status = 'sending'
+      RETURNING job_id`,
+    [recipientId, Math.max(1, Math.min(3600, Number(delaySeconds) || 30)), MAX_ATTEMPTS, String(error || 'Telegram delivery failed')]
+  );
+  if (result.rowCount) await refreshBroadcastJob(result.rows[0].job_id);
+}
+
+export async function markBroadcastRecipientFailed(recipientId, error) {
+  const result = await query(
+    `UPDATE broadcast_recipients
+        SET status = 'failed', locked_at = NULL, last_error = LEFT($2, 500)
+      WHERE id = $1 AND status = 'sending'
+      RETURNING job_id`,
+    [recipientId, String(error || 'Telegram delivery failed')]
+  );
+  if (result.rowCount) await refreshBroadcastJob(result.rows[0].job_id);
+}
+
+async function refreshBroadcastJob(jobId) {
+  await query(
+    `UPDATE broadcast_jobs j
+        SET sent_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'sent'),
+            failed_count = (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = j.id AND r.status = 'failed'),
+            status = CASE
+              WHEN EXISTS (
+                SELECT 1 FROM broadcast_recipients r
+                 WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')
+              ) THEN 'running'
+              WHEN EXISTS (
+                SELECT 1 FROM broadcast_recipients r
+                 WHERE r.job_id = j.id AND r.status = 'failed'
+              ) THEN 'completed_with_errors'
+              ELSE 'completed'
+            END,
+            completed_at = CASE
+              WHEN EXISTS (
+                SELECT 1 FROM broadcast_recipients r
+                 WHERE r.job_id = j.id AND r.status IN ('pending', 'sending')
+              ) THEN NULL
+              ELSE COALESCE(j.completed_at, CURRENT_TIMESTAMP)
+            END
+      WHERE j.id = $1`,
+    [jobId]
+  );
+}
+
+export async function getBroadcastJob(jobId) {
+  const result = await query(
+    `SELECT id, status, total_recipients, sent_count, failed_count, created_at, completed_at
+       FROM broadcast_jobs WHERE id = $1`,
+    [jobId]
+  );
+  return result.rows[0] || null;
+}
