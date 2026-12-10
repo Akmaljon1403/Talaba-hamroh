@@ -324,9 +324,9 @@ export async function handleSupportClose(ctx, conversationId) {
 export async function cancelSupportMode(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
-  const state = await getWorkflowState(userId);
+  const state = await getWorkflowState(userId, 'support');
   if (!state || state.scope !== 'support') return false;
-  await deleteWorkflowState(userId);
+  await deleteWorkflowState(userId, 'support');
   const message = state.mode === 'admin_reply'
     ? 'Javob yozish bekor qilindi. Suhbat o‘z holicha ochiq qoldi.'
     : 'Yordam yozish rejimidan chiqdingiz. Murojaatingiz bo‘lsa, «🆘 Administratordan yordam» tugmasi orqali davom ettiring.';
@@ -336,7 +336,7 @@ export async function cancelSupportMode(ctx) {
 
 export async function processSupportMessage(ctx) {
   const userId = ctx.from?.id;
-  const storedState = userId ? await getWorkflowState(userId) : null;
+  const storedState = userId ? await getWorkflowState(userId, 'support') : null;
   const state = storedState?.scope === 'support' ? storedState : null;
   if (!state) return false;
 
@@ -350,7 +350,7 @@ export async function processSupportMessage(ctx) {
 
   if (state.mode === 'admin_reply') {
     if (!ctx.isAdmin) {
-      await deleteWorkflowState(userId);
+      await deleteWorkflowState(userId, 'support');
       await ctx.reply('⛔️ Admin ruxsati topilmadi. Javob yozish rejimi bekor qilindi.');
       return true;
     }
@@ -371,12 +371,12 @@ export async function processSupportMessage(ctx) {
       [state.conversationId, userId]
     );
     if (!claim.rowCount) {
-      await deleteWorkflowState(userId);
+      await deleteWorkflowState(userId, 'support');
       await ctx.reply('Bu suhbat yopilgan yoki topilmadi. Javob yozish rejimi tugatildi.');
       return true;
     }
     if (Number(claim.rows[0].assigned_admin_id) !== Number(userId)) {
-      await deleteWorkflowState(userId);
+      await deleteWorkflowState(userId, 'support');
       await ctx.reply('Bu suhbatga boshqa administrator javob berishni boshlagan.');
       return true;
     }
@@ -414,7 +414,7 @@ export async function processSupportMessage(ctx) {
     }
 
     if (!config.adminIds.length) {
-      await deleteWorkflowState(userId);
+      await deleteWorkflowState(userId, 'support');
       await ctx.reply('Administratorlar sozlanmagan. Keyinroq qayta urinib ko‘ring.');
       return true;
     }
