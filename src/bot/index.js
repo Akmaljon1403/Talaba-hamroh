@@ -143,6 +143,7 @@ export function createBot(token = config.botToken) {
     if (await processAdminInput(ctx)) return;
     if (await processAdminEditInput(ctx)) return;
     if (await cancelSupportMode(ctx)) return;
+    if (await processFeedbackMessage(ctx)) return;
     await handleCancel(ctx);
   });
   bot.command('admin', handleAdminPanel);
@@ -162,6 +163,7 @@ export function createBot(token = config.botToken) {
     if (await processAdminInput(ctx)) return;
     if (await processAdminEditInput(ctx)) return;
     if (await cancelSupportMode(ctx)) return;
+    if (await processFeedbackMessage(ctx)) return;
     await handleCancel(ctx);
   });
 
