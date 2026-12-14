@@ -40,7 +40,7 @@ test('broadcast cancellation does not change completed or missing jobs', async (
   const result = await cancelBroadcastJob(42, 1001, fake.pool);
   assert.deepEqual(result, { cancelled: false });
   assert.equal(fake.calls.at(-1).statement, 'ROLLBACK');
-  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls.length, 3);
   assert.equal(fake.released, true);
 });
 
