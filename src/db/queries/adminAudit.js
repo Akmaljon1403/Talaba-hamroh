@@ -4,13 +4,23 @@ const ALLOWED_ACTIONS = new Set([
   'broadcast.created',
   'broadcast.cancelled',
   'admin.role_granted',
-  'admin.role_revoked'
+  'admin.role_revoked',
+  'content.record_updated',
+  'content.book_added',
+  'content.teacher_added',
+  'feedback.reviewed',
+  'unanswered.resolved',
+  'support.reply_sent',
+  'support.conversation_closed'
 ]);
 
 const ALLOWED_METADATA_KEYS = new Set([
   'recipient_count',
   'status',
-  'role'
+  'role',
+  'entity',
+  'field',
+  'title'
 ]);
 
 export async function insertAdminAuditEvent(client, {
@@ -67,4 +77,38 @@ export async function getRecentAdminAuditEvents(limit = 20) {
     [safeLimit]
   );
   return result.rows;
+}
+
+/**
+ * Executes an administrator mutation and its audit event atomically.
+ * The callback must use the supplied PostgreSQL client for every DB write.
+ */
+export async function runAuditedAdminMutation({
+  actorId,
+  action,
+  targetType,
+  targetId = null,
+  metadata = {},
+  mutate
+}, poolOverride = null) {
+  if (typeof mutate !== 'function') throw new Error('Audit mutation callbacki talab qilinadi.');
+  const { getPool } = await import('../pool.js');
+  const pool = poolOverride || getPool();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await mutate(client);
+    if (result) {
+      await insertAdminAuditEvent(client, { actorId, action, targetType, targetId: targetId ?? result.id ?? null, metadata });
+    }
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) {
+      console.error('[ADMIN AUDIT] Rollback failed:', rollbackError.message);
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
 }
