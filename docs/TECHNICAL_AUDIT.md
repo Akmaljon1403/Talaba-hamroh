@@ -188,7 +188,7 @@ The earlier statements that broadcast cancellation remains outstanding are super
 - Other administrators are resolved from the existing `admins` table. Unknown roles fail closed. Role lookups are cached for 30 seconds to avoid a database round trip on every Telegram update; revocation therefore takes effect within the cache window.
 - Admin menus are filtered by permission, and sensitive handler paths recheck permissions server-side. Support replies and content editing also recheck permission when the text is submitted.
 - Added migration `008_admin_roles` to constrain newly written role values to `admin`, `moderator`, or `viewer`; super-admin status can only come from the environment bootstrap list.
-- Role assignment/revocation UI and its audit events are deliberately not enabled yet. Provisioning non-bootstrap roles requires a controlled database operation until that workflow is implemented. No current bootstrap admin loses access.
+- A super-admin-only Telegram workflow now grants, updates, lists, and revokes database-managed roles. Grant/revoke and audit records are transactional; bootstrap super-admins remain protected. No current bootstrap admin loses access.
 
 
 ### Super-admin role management workflow
