@@ -36,7 +36,7 @@ export async function addTeacher({ fullName, departmentId, position, contact, so
       `INSERT INTO teachers (full_name, department_id, position, official_contact, source)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [fullName.trim(), departmentId || null, position || 'O\\'qituvchi', contact || null,
+      [fullName.trim(), departmentId || null, position || "O'qituvchi", contact || null,
         source || 'Admin tomonidan kiritilgan']
     );
     const teacher = res.rows[0];
