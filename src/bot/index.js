@@ -52,6 +52,8 @@ import {
   handleAdminBroadcastPrompt,
   handleAdminBroadcastStatus,
   handleAdminCancelBroadcast,
+  handleAdminManage,
+  handleAdminRolePrompt,
   handleAdminAddBookPrompt,
   handleAdminAddTeacherPrompt,
   processAdminInput
@@ -274,6 +276,9 @@ export function createBot(token = config.botToken) {
   });
   bot.callbackQuery('admin_broadcast', handleAdminBroadcastPrompt);
   bot.callbackQuery('admin_broadcast_status', handleAdminBroadcastStatus);
+  bot.callbackQuery('admin_manage', handleAdminManage);
+  bot.callbackQuery('admin_role_add', (ctx) => handleAdminRolePrompt(ctx, 'add'));
+  bot.callbackQuery('admin_role_remove', (ctx) => handleAdminRolePrompt(ctx, 'remove'));
   bot.callbackQuery(/^admin_broadcast_cancel:(\d+)$/, async (ctx) => {
     await handleAdminCancelBroadcast(ctx, Number(ctx.match[1]));
   });
