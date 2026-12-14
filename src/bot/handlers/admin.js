@@ -417,7 +417,8 @@ export async function processAdminInput(ctx) {
         departmentId: matchDept ? matchDept.id : null,
         position: parts[2],
         contact: parts[3] || null,
-        source: 'Admin tomonidan Telegram orqali kiritildi'
+        source: 'Admin tomonidan Telegram orqali kiritildi',
+        addedBy: userId
       });
       await ctx.reply(`✅ O‘qituvchi <b>${escapeHtml(newTeacher.full_name)}</b> muvaffaqiyatli qo‘shildi!`, { parse_mode: 'HTML' });
     } catch (e) {
