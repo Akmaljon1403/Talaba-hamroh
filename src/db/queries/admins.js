@@ -41,7 +41,7 @@ export async function resolveAdminRole(telegramId) {
 
 export async function listManagedAdmins() {
   const result = await query('SELECT telegram_id, full_name, role, created_at FROM admins ORDER BY created_at ASC, telegram_id ASC');
-  return result.rows.filter(row => Number.isSafeInteger(Number(row.telegram_id)) && Number(row.telegram_id) > 0 && isKnownAdminRole(row.role) && row.role !== ADMIN_ROLES.SUPER_ADMIN);
+  return result.rows.filter(row => Number.isSafeInteger(Number(row.telegram_id)) && Number(row.telegram_id) > 0 && !isAdmin(Number(row.telegram_id)) && isKnownAdminRole(row.role) && row.role !== ADMIN_ROLES.SUPER_ADMIN);
 }
 
 export async function listActiveAdminIds() {
