@@ -59,12 +59,12 @@ export async function createBroadcastJob({ createdBy, messageText }) {
 }
 
 
-export async function cancelBroadcastJob(jobId, cancelledBy) {
+export async function cancelBroadcastJob(jobId, cancelledBy, poolOverride = null) {
   const id = Number(jobId);
   const adminId = Number(cancelledBy);
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('E’lon vazifasi IDsi noto‘g‘ri.');
   if (!Number.isSafeInteger(adminId) || adminId <= 0) throw new Error('Administrator IDsi noto‘g‘ri.');
-  const client = await getPool().connect();
+  const client = await (poolOverride || getPool()).connect();
   try {
     await client.query('BEGIN');
     const result = await client.query(
