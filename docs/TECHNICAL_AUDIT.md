@@ -205,3 +205,13 @@ The earlier statements that broadcast cancellation remains outstanding are super
 - Added a super-admin-only audit history screen showing recent broadcast and administrator-role changes.
 - The viewer displays actor ID, action, target ID, role, recipient count, and timestamp only; it does not expose message bodies or support conversation content.
 - Query limits are clamped to 1–50 records and the view is restricted to the `admin.manage` permission.
+
+
+### Latest administrator security verification
+
+- Added super-admin-only role management and a bounded audit-history screen.
+- Role grants and revocations are transactional with audit records; revoked administrators are removed from active support assignments.
+- Active database-managed administrators are included in support notification routing. The role cache refreshes every 30 seconds and is invalidated after role changes; lookup failures fail closed with a short retry cooldown.
+- GitHub Actions run `49333494630` on commit `71e55ba33be406781d382acf2f788ce7aedae6b9` completed successfully: JavaScript syntax checks passed and **68 tests passed, 0 failed**.
+
+The role-management interface and migration `008_admin_roles` exist only on the audit branch. They are not active in production until the branch is reviewed, merged, deployed, and the additive migration is applied through the approved release process. No production database or Render service was changed during this audit.
