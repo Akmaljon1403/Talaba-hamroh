@@ -58,6 +58,41 @@ export async function createBroadcastJob({ createdBy, messageText }) {
   }
 }
 
+
+export async function cancelBroadcastJob(jobId, cancelledBy) {
+  const id = Number(jobId);
+  const adminId = Number(cancelledBy);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('E’lon vazifasi IDsi noto‘g‘ri.');
+  if (!Number.isSafeInteger(adminId) || adminId <= 0) throw new Error('Administrator IDsi noto‘g‘ri.');
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `UPDATE broadcast_jobs SET status = 'cancelled', completed_at = CURRENT_TIMESTAMP
+        WHERE id = $1 AND status IN ('queued', 'running') RETURNING id`,
+      [id]
+    );
+    if (!result.rowCount) {
+      await client.query('ROLLBACK');
+      return { cancelled: false };
+    }
+    await client.query(
+      `UPDATE broadcast_recipients SET status = 'cancelled', locked_at = NULL
+        WHERE job_id = $1 AND status = 'pending'`,
+      [id]
+    );
+    await client.query('COMMIT');
+    return { cancelled: true, id, cancelledBy: adminId };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) {
+      console.error('[BROADCAST] Cancellation rollback failed:', rollbackError.message);
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function claimNextBroadcastRecipient() {
   await query(
     `WITH expired AS (
@@ -88,7 +123,7 @@ export async function claimNextBroadcastRecipient() {
               ELSE NULL
             END
        FROM expired_counts
-      WHERE j.id = expired_counts.job_id`,
+      WHERE j.id = expired_counts.job_id AND j.status <> 'cancelled'`,
     [MAX_ATTEMPTS]
   );
 
@@ -149,7 +184,7 @@ export async function markBroadcastRecipientSent(recipientId) {
                 THEN COALESCE(j.completed_at, CURRENT_TIMESTAMP)
               ELSE NULL
             END
-       WHERE j.id IN (SELECT job_id FROM updated)`,
+       WHERE j.id IN (SELECT job_id FROM updated) AND j.status <> 'cancelled'`,
     [recipientId]
   );
 }
@@ -158,7 +193,7 @@ export async function markBroadcastRecipientRetry(recipientId, { delaySeconds, e
   await query(
     `WITH updated AS (
        UPDATE broadcast_recipients
-          SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'pending' END,
+          SET status = CASE WHEN (SELECT status FROM broadcast_jobs WHERE id = broadcast_recipients.job_id) = 'cancelled' THEN 'cancelled' WHEN attempts >= $3 THEN 'failed' ELSE 'pending' END,
               next_attempt_at = CURRENT_TIMESTAMP + ($2 * INTERVAL '1 second'),
               locked_at = NULL,
               last_error = LEFT($4, 500)
@@ -183,7 +218,7 @@ export async function markBroadcastRecipientRetry(recipientId, { delaySeconds, e
               ELSE NULL
             END
        FROM failed_delta
-      WHERE j.id = failed_delta.job_id`,
+      WHERE j.id = failed_delta.job_id AND j.status <> 'cancelled'`,
     [recipientId, Math.max(1, Math.min(3600, Number(delaySeconds) || 30)), MAX_ATTEMPTS, String(error || 'Telegram delivery failed')]
   );
 }
@@ -208,14 +243,16 @@ export async function markBroadcastRecipientFailed(recipientId, error) {
                 THEN COALESCE(j.completed_at, CURRENT_TIMESTAMP)
               ELSE NULL
             END
-       WHERE j.id IN (SELECT job_id FROM updated)`,
+       WHERE j.id IN (SELECT job_id FROM updated) AND j.status <> 'cancelled'`,
     [recipientId, String(error || 'Telegram delivery failed')]
   );
 }
 
 export async function getBroadcastJob(jobId) {
   const result = await query(
-    `SELECT id, status, total_recipients, sent_count, failed_count, created_at, completed_at
+    `SELECT id, status, total_recipients, sent_count, failed_count,
+              (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = broadcast_jobs.id AND r.status = 'cancelled') AS cancelled_count,
+              created_at, completed_at
        FROM broadcast_jobs WHERE id = $1`,
     [jobId]
   );
