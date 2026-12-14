@@ -53,3 +53,17 @@ export async function insertAdminAuditEvent(client, {
     [actor, action, targetType, targetId === null ? null : String(targetId), JSON.stringify(safeMetadata)]
   );
 }
+
+
+export async function getRecentAdminAuditEvents(limit = 20) {
+  const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 50)) : 20;
+  const { query } = await import('../pool.js');
+  const result = await query(
+    `SELECT id, actor_telegram_id, action, target_type, target_id, metadata, created_at
+       FROM admin_audit_logs
+      ORDER BY created_at DESC, id DESC
+      LIMIT $1`,
+    [safeLimit]
+  );
+  return result.rows;
+}
