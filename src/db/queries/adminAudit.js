@@ -1,4 +1,4 @@
-import { query } from '../pool.js';
+import { query, getPool } from '../pool.js';
 
 const ALLOWED_ACTIONS = new Set([
   'broadcast.created',
@@ -92,7 +92,6 @@ export async function runAuditedAdminMutation({
   mutate
 }, poolOverride = null) {
   if (typeof mutate !== 'function') throw new Error('Audit mutation callbacki talab qilinadi.');
-  const { getPool } = await import('../pool.js');
   const pool = poolOverride || getPool();
   const client = await pool.connect();
   try {
