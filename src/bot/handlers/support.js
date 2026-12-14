@@ -1,6 +1,5 @@
 import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
-import { config } from '../../config/env.js';
 import {
   enqueueSupportMessage,
   closeSupportConversationAndQueueNotification
@@ -132,8 +131,8 @@ function buildStudentProfileText(conversation, details = {}) {
   return lines.join('\n');
 }
 
-async function buildAdminDeliveries(conversation, messageText, isNew = false) {
-  const allAdminIds = await listActiveAdminIds();
+async function buildAdminDeliveries(conversation, messageText, isNew = false, adminIds = null) {
+  const allAdminIds = adminIds || await listActiveAdminIds();
   if (!allAdminIds.length) return [];
 
   const details = await getStudentDetails(conversation);
@@ -405,15 +404,15 @@ export async function processSupportMessage(ctx) {
       return true;
     }
 
-    if (!config.adminIds.length) {
-      await deleteWorkflowState(userId, 'support');
-      await ctx.reply('Administratorlar sozlanmagan. Keyinroq qayta urinib ko‘ring.');
-      return true;
-    }
-
     try {
+      const activeAdminIds = await listActiveAdminIds();
+      if (!activeAdminIds.length) {
+        await deleteWorkflowState(userId, 'support');
+        await ctx.reply('Administratorlar sozlanmagan. Keyinroq qayta urinib ko‘ring.');
+        return true;
+      }
       const { conversation, created } = await getOrCreateConversation(ctx);
-      const deliveries = await buildAdminDeliveries(conversation, messageText, created);
+      const deliveries = await buildAdminDeliveries(conversation, messageText, created, activeAdminIds);
       await enqueueSupportMessage({
         conversationId: conversation.id,
         senderRole: 'user',
