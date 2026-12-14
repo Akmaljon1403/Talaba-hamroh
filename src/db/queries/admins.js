@@ -1,6 +1,7 @@
-import { query } from '../pool.js';
-import { isAdmin } from '../../config/env.js';
+import { getPool, query } from '../pool.js';
+import { isAdmin, config } from '../../config/env.js';
 import { ADMIN_ROLES, isKnownAdminRole } from '../../bot/utils/adminPermissions.js';
+import { insertAdminAuditEvent } from './adminAudit.js';
 
 let roleCache = new Map();
 let cacheExpiresAt = 0;
@@ -12,37 +13,84 @@ async function refreshAdminRoleCache() {
   const next = new Map();
   for (const row of result.rows) {
     const id = Number(row.telegram_id);
-    const role = row.role;
-    if (Number.isSafeInteger(id) && id > 0 && isKnownAdminRole(role) && role !== ADMIN_ROLES.SUPER_ADMIN) {
-      next.set(id, role);
-    }
+    if (Number.isSafeInteger(id) && id > 0 && isKnownAdminRole(row.role) && row.role !== ADMIN_ROLES.SUPER_ADMIN) next.set(id, row.role);
   }
   roleCache = next;
   cacheExpiresAt = Date.now() + ROLE_CACHE_TTL_MS;
 }
 
+async function ensureRoleCache() {
+  if (Date.now() < cacheExpiresAt) return;
+  if (!refreshPromise) refreshPromise = refreshAdminRoleCache().finally(() => { refreshPromise = null; });
+  await refreshPromise;
+}
+
+function validateManagedAdminId(value) {
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Telegram ID musbat va xavfsiz butun son bo‘lishi kerak.');
+  return id;
+}
+
 export async function resolveAdminRole(telegramId) {
   const id = Number(telegramId);
   if (!Number.isSafeInteger(id) || id <= 0) return null;
-
-  // Environment-configured IDs are immutable bootstrap super-admins.
   if (isAdmin(id)) return ADMIN_ROLES.SUPER_ADMIN;
-
-  if (Date.now() >= cacheExpiresAt) {
-    if (!refreshPromise) {
-      refreshPromise = refreshAdminRoleCache().finally(() => {
-        refreshPromise = null;
-      });
-    }
-    await refreshPromise;
-  }
-
+  await ensureRoleCache();
   return roleCache.get(id) || null;
 }
 
-// Isolated test hook; production code should never mutate the role cache directly.
-export function resetAdminRoleCacheForTests() {
-  roleCache = new Map();
-  cacheExpiresAt = 0;
-  refreshPromise = null;
+export async function listManagedAdmins() {
+  const result = await query('SELECT telegram_id, full_name, role, created_at FROM admins ORDER BY created_at ASC, telegram_id ASC');
+  return result.rows.filter(row => Number.isSafeInteger(Number(row.telegram_id)) && Number(row.telegram_id) > 0 && isKnownAdminRole(row.role) && row.role !== ADMIN_ROLES.SUPER_ADMIN);
 }
+
+export async function listActiveAdminIds() {
+  await ensureRoleCache();
+  return [...new Set([...config.adminIds, ...roleCache.keys()])];
+}
+
+export async function grantAdminRole({ actorId, targetId, role, fullName = null }) {
+  const actor = validateManagedAdminId(actorId);
+  const target = validateManagedAdminId(targetId);
+  if (isAdmin(target)) throw new Error('Bootstrap super-admin vakolatini bu panel orqali o‘zgartirib bo‘lmaydi.');
+  if (![ADMIN_ROLES.ADMIN, ADMIN_ROLES.MODERATOR, ADMIN_ROLES.VIEWER].includes(role)) throw new Error('Ruxsat etilmagan administrator roli.');
+  const name = fullName == null ? null : String(fullName).trim();
+  if (name && name.length > 150) throw new Error('Administrator ismi 150 belgidan oshmasligi kerak.');
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO admins (telegram_id, full_name, role) VALUES ($1, $2, $3)
+       ON CONFLICT (telegram_id) DO UPDATE SET full_name = COALESCE(EXCLUDED.full_name, admins.full_name), role = EXCLUDED.role`,
+      [target, name || null, role]
+    );
+    await insertAdminAuditEvent(client, { actorId: actor, action: 'admin.role_granted', targetType: 'admin', targetId: target, metadata: { role } });
+    await client.query('COMMIT');
+    cacheExpiresAt = 0;
+    return { telegramId: target, role };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) { console.error('[ADMIN ROLES] Rollback failed:', rollbackError.message); }
+    throw error;
+  } finally { client.release(); }
+}
+
+export async function revokeAdminRole({ actorId, targetId }) {
+  const actor = validateManagedAdminId(actorId);
+  const target = validateManagedAdminId(targetId);
+  if (isAdmin(target)) throw new Error('Bootstrap super-admin vakolatini bu panel orqali bekor qilib bo‘lmay.');
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query('DELETE FROM admins WHERE telegram_id = $1 RETURNING telegram_id', [target]);
+    if (!result.rowCount) { await client.query('ROLLBACK'); return { revoked: false }; }
+    await insertAdminAuditEvent(client, { actorId: actor, action: 'admin.role_revoked', targetType: 'admin', targetId: target });
+    await client.query('COMMIT');
+    cacheExpiresAt = 0;
+    return { revoked: true, telegramId: target };
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) { console.error('[ADMIN ROLES] Rollback failed:', rollbackError.message); }
+    throw error;
+  } finally { client.release(); }
+}
+
+export function resetAdminRoleCacheForTests() { roleCache = new Map(); cacheExpiresAt = 0; refreshPromise = null; }
