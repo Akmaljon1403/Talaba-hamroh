@@ -1,6 +1,7 @@
 import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
 import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
+import { canAdmin } from '../utils/adminPermissions.js';
 
 const PAGE_SIZE = 8;
 
@@ -187,7 +188,7 @@ async function deliver(ctx, text, keyboard) {
 }
 
 function requireAdmin(ctx) {
-  return Boolean(ctx.isAdmin && ctx.from?.id);
+  return Boolean(canAdmin(ctx, 'content.manage') && ctx.from?.id);
 }
 
 export async function handleAdminEditData(ctx) {
@@ -357,7 +358,7 @@ export async function processAdminEditInput(ctx) {
   const state = userId ? (ctx.workflowStates ? ctx.workflowStates.admin_edit : await getWorkflowState(userId, 'admin_edit')) : null;
   if (!state || state.scope !== 'admin_edit') return false;
 
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'content.manage')) {
     await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply('⛔️ Admin ruxsati topilmadi. Tahrirlash bekor qilindi.');
     return true;
