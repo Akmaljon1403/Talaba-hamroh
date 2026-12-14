@@ -198,3 +198,10 @@ The earlier statements that broadcast cancellation remains outstanding are super
 - Environment bootstrap super-admin IDs cannot be downgraded or revoked through this panel.
 - Database-managed administrators are included in support notification routing. Role cache is invalidated immediately after grant/revoke and otherwise refreshes every 30 seconds.
 - The role-management panel does not expose credentials or store message contents in audit metadata.
+
+
+### Administrator audit log viewer
+
+- Added a super-admin-only audit history screen showing recent broadcast and administrator-role changes.
+- The viewer displays actor ID, action, target ID, role, recipient count, and timestamp only; it does not expose message bodies or support conversation content.
+- Query limits are clamped to 1–50 records and the view is restricted to the `admin.manage` permission.
