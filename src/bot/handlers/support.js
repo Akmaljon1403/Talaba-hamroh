@@ -222,7 +222,7 @@ export async function handleAdminSupportInbox(ctx) {
 }
 
 export async function handleSupportView(ctx, conversationId) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
   }
@@ -266,7 +266,7 @@ export async function handleSupportView(ctx, conversationId) {
 }
 
 export async function handleSupportReply(ctx, conversationId) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu amal faqat adminlar uchun.', { show_alert: true });
     return;
   }
@@ -292,7 +292,7 @@ export async function handleSupportReply(ctx, conversationId) {
 }
 
 export async function handleSupportClose(ctx, conversationId) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu amal faqat adminlar uchun.', { show_alert: true });
     return;
   }
