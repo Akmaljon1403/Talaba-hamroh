@@ -1,4 +1,5 @@
 import { getPool, query } from '../pool.js';
+import { insertAdminAuditEvent } from './adminAudit.js';
 
 const MAX_ATTEMPTS = 5;
 
@@ -46,6 +47,14 @@ export async function createBroadcastJob({ createdBy, messageText }) {
       ["Admin e’loni", body, adminId]
     );
 
+    await insertAdminAuditEvent(client, {
+      actorId: adminId,
+      action: 'broadcast.created',
+      targetType: 'broadcast_job',
+      targetId: jobId,
+      metadata: { recipient_count: recipientsResult.rowCount }
+    });
+
     await client.query('COMMIT');
     return { id: jobId, totalRecipients: recipientsResult.rowCount };
   } catch (error) {
@@ -81,6 +90,12 @@ export async function cancelBroadcastJob(jobId, cancelledBy, poolOverride = null
         WHERE job_id = $1 AND status = 'pending'`,
       [id]
     );
+    await insertAdminAuditEvent(client, {
+      actorId: adminId,
+      action: 'broadcast.cancelled',
+      targetType: 'broadcast_job',
+      targetId: id
+    });
     await client.query('COMMIT');
     return { cancelled: true, id, cancelledBy: adminId };
   } catch (error) {
