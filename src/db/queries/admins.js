@@ -49,14 +49,14 @@ export async function listActiveAdminIds() {
   return [...new Set([...config.adminIds, ...roleCache.keys()])];
 }
 
-export async function grantAdminRole({ actorId, targetId, role, fullName = null }) {
+export async function grantAdminRole({ actorId, targetId, role, fullName = null }, poolOverride = null) {
   const actor = validateManagedAdminId(actorId);
   const target = validateManagedAdminId(targetId);
   if (isAdmin(target)) throw new Error('Bootstrap super-admin vakolatini bu panel orqali o‘zgartirib bo‘lmaydi.');
   if (![ADMIN_ROLES.ADMIN, ADMIN_ROLES.MODERATOR, ADMIN_ROLES.VIEWER].includes(role)) throw new Error('Ruxsat etilmagan administrator roli.');
   const name = fullName == null ? null : String(fullName).trim();
   if (name && name.length > 150) throw new Error('Administrator ismi 150 belgidan oshmasligi kerak.');
-  const client = await getPool().connect();
+  const client = await (poolOverride || getPool()).connect();
   try {
     await client.query('BEGIN');
     await client.query(
@@ -74,11 +74,11 @@ export async function grantAdminRole({ actorId, targetId, role, fullName = null 
   } finally { client.release(); }
 }
 
-export async function revokeAdminRole({ actorId, targetId }) {
+export async function revokeAdminRole({ actorId, targetId }, poolOverride = null) {
   const actor = validateManagedAdminId(actorId);
   const target = validateManagedAdminId(targetId);
   if (isAdmin(target)) throw new Error('Bootstrap super-admin vakolatini bu panel orqali bekor qilib bo‘lmay.');
-  const client = await getPool().connect();
+  const client = await (poolOverride || getPool()).connect();
   try {
     await client.query('BEGIN');
     const result = await client.query('DELETE FROM admins WHERE telegram_id = $1 RETURNING telegram_id', [target]);
