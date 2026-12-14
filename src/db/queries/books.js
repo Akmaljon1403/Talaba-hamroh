@@ -25,8 +25,8 @@ export async function getBooksByCourse(course) {
   return res.rows;
 }
 
-export async function addBook({ title, author, subjectName, course, fileUrl, source, addedBy }) {
-  const client = await getPool().connect();
+export async function addBook({ title, author, subjectName, course, fileUrl, source, addedBy }, poolOverride = null) {
+  const client = await (poolOverride || getPool()).connect();
   try {
     await client.query('BEGIN');
     const res = await client.query(
