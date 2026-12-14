@@ -233,6 +233,6 @@ For operations that change database state, the audit event is inserted in the sa
 
 The audit metadata remains allowlisted and bounded. It does not store message bodies, student feedback text, support transcripts, or edited field values. The super-admin audit screen now displays safe title/entity/field metadata where applicable.
 
-**Latest verification:** GitHub Actions run 49337034309 completed successfully on commit `1192d2da3d88d2146a59401750decbb8c168c50d`, with JavaScript syntax checks passing and **72 tests passed, 0 failed**. Subsequent additions to the expanded audit coverage and tests are awaiting their own CI run; this result must not be treated as verification of later commits.
+**Latest verification:** GitHub Actions run [49337296868](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49337296868) completed successfully on commit `4548a49c506aa69e10e0e05e2d2a40e1cc9d0a1c`. Repository JavaScript syntax checks passed and **76 tests passed, 0 failed**. The run also completed `npm ci` and reported zero dependency vulnerabilities.
 
 No production migration, Render deployment, or live database change has been performed.
