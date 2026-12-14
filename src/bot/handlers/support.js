@@ -6,6 +6,7 @@ import {
   closeSupportConversationAndQueueNotification
 } from '../../db/queries/supportOutbox.js';
 import { getMainKeyboard, getCancelKeyboard } from '../keyboards/main.js';
+import { canAdmin } from '../utils/adminPermissions.js';
 import {
   setWorkflowState,
   getWorkflowState,
@@ -160,7 +161,7 @@ export async function handleSupportPrompt(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return;
 
-  if (ctx.isAdmin) {
+  if (canAdmin(ctx, 'support.manage')) {
     await ctx.reply('Bu tugma talabalar uchun. Yangi murojaatlarni ⚙️ Admin boshqaruvi → 🆘 Yordam so‘rovlari bo‘limidan ko‘rishingiz mumkin.');
     return;
   }
@@ -185,7 +186,7 @@ export async function handleSupportPrompt(ctx) {
 }
 
 export async function handleAdminSupportInbox(ctx) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
   }
@@ -340,7 +341,7 @@ export async function processSupportMessage(ctx) {
   }
 
   if (state.mode === 'admin_reply') {
-    if (!ctx.isAdmin) {
+    if (!canAdmin(ctx, 'support.manage')) {
       await deleteWorkflowState(userId, 'support');
       await ctx.reply('⛔️ Admin ruxsati topilmadi. Javob yozish rejimi bekor qilindi.');
       return true;
