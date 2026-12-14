@@ -14,6 +14,7 @@ export function getAdminKeyboard(ctx) {
     kb.text('📢 E\'lon yuborish', 'admin_broadcast')
       .text('📬 E’lonlar holati', 'admin_broadcast_status').row();
   }
+  if (canAdmin(ctx, 'admin.manage')) kb.text('🛡 Administratorlar', 'admin_manage').row();
   if (canAdmin(ctx, 'content.manage')) {
     kb.text('➕ Yangi kitob qo‘shish', 'admin_add_book')
       .text('👨‍🏫 O‘qituvchi qo‘shish', 'admin_add_teacher').row();
