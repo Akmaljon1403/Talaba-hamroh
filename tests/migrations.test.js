@@ -50,7 +50,8 @@ test('migration runner serializes and applies ordered migrations exactly once', 
     '004_durable_broadcast_jobs',
     '005_scoped_workflow_states',
     '006_support_outbox',
-    '007_admin_audit_logs'
+    '007_admin_audit_logs',
+    '008_admin_roles'
   ]);
   assert.equal(fake.released, true);
 
@@ -85,6 +86,7 @@ test('migration runner serializes and applies ordered migrations exactly once', 
   assert.equal(scopedStateMigration, true);
   assert.equal(supportOutboxExecutions, 1);
   assert.equal(adminAuditExecutions, 1);
+  assert.ok(sqlCalls.some((sql) => sql.includes('admins_role_allowed_check')));
 });
 
 test('migration runner skips already applied versions', async () => {
@@ -96,6 +98,7 @@ test('migration runner skips already applied versions', async () => {
   fake.appliedVersions.add('005_scoped_workflow_states');
   fake.appliedVersions.add('006_support_outbox');
   fake.appliedVersions.add('007_admin_audit_logs');
+  fake.appliedVersions.add('008_admin_roles');
 
   const result = await runMigrations(fake.pool);
   assert.deepEqual(result, { success: true });
