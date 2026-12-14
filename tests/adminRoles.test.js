@@ -33,7 +33,6 @@ test('grantAdminRole writes role and audit event in one transaction', async () =
   assert.deepEqual(result, { telegramId: 123456702, role: 'moderator' });
   assert.equal(fake.calls[0].statement, 'BEGIN');
   assert.ok(fake.calls.some(call => call.statement.includes('INSERT INTO admins')));
-  assert.ok(fake.calls.some(call => call.statement.includes('UPDATE support_conversations')));
   assert.ok(fake.calls.some(call => call.statement.includes('INSERT INTO admin_audit_logs')));
   assert.equal(fake.calls.at(-1).statement, 'COMMIT');
   assert.equal(fake.released, true);
@@ -61,6 +60,7 @@ test('revokeAdminRole records the revocation transactionally', async () => {
   const result = await revokeAdminRole({ actorId: 123456701, targetId: 123456705 }, fake.pool);
   assert.deepEqual(result, { revoked: true, telegramId: 123456705 });
   assert.ok(fake.calls.some(call => call.statement.includes('DELETE FROM admins')));
+  assert.ok(fake.calls.some(call => call.statement.includes('UPDATE support_conversations')));
   assert.ok(fake.calls.some(call => call.statement.includes('INSERT INTO admin_audit_logs')));
   assert.equal(fake.calls.at(-1).statement, 'COMMIT');
 });
