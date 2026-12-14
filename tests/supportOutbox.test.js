@@ -142,3 +142,28 @@ test('permanent failure queues fallback administrator recipients atomically', as
   assert.equal(calls.at(-1).sql, 'COMMIT');
   assert.equal(released, true);
 });
+
+
+test('administrator support replies are audited with the outbox transaction', async () => {
+  const fake = createFakePool();
+  await enqueueSupportMessage({
+    ...validInput,
+    senderRole: 'admin',
+    senderId: 678,
+    actorId: 678
+  }, fake.pool);
+  const sql = fake.calls.map(call => call.sql);
+  assert.ok(sql.some(statement => statement.includes('INSERT INTO admin_audit_logs')));
+  assert.equal(sql.at(-1), 'COMMIT');
+});
+
+test('support conversation closure audit failure rolls back closure and notification', async () => {
+  const fake = createFakePool({ failOn: 'INSERT INTO admin_audit_logs' });
+  await assert.rejects(() => closeSupportConversationAndQueueNotification(
+    12, 'Suhbat yakunlandi.', 678, fake.pool
+  ), /simulated outbox failure/);
+  const sql = fake.calls.map(call => call.sql);
+  assert.ok(sql.some(statement => statement.startsWith('UPDATE support_conversations')));
+  assert.ok(sql.some(statement => statement.startsWith('INSERT INTO support_outbox')));
+  assert.equal(sql.at(-1), 'ROLLBACK');
+});
