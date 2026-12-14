@@ -175,16 +175,18 @@ export async function markBroadcastRecipientSent(recipientId) {
      UPDATE broadcast_jobs j
         SET sent_count = j.sent_count + 1,
             status = CASE
+              WHEN j.status = 'cancelled' THEN 'cancelled'
               WHEN j.sent_count + 1 + j.failed_count >= j.total_recipients
                 THEN CASE WHEN j.failed_count > 0 THEN 'completed_with_errors' ELSE 'completed' END
               ELSE 'running'
             END,
             completed_at = CASE
+              WHEN j.status = 'cancelled' THEN j.completed_at
               WHEN j.sent_count + 1 + j.failed_count >= j.total_recipients
                 THEN COALESCE(j.completed_at, CURRENT_TIMESTAMP)
               ELSE NULL
             END
-       WHERE j.id IN (SELECT job_id FROM updated) AND j.status <> 'cancelled'`,
+       WHERE j.id IN (SELECT job_id FROM updated)`,
     [recipientId]
   );
 }
@@ -208,17 +210,19 @@ export async function markBroadcastRecipientRetry(recipientId, { delaySeconds, e
      UPDATE broadcast_jobs j
         SET failed_count = j.failed_count + failed_delta.failed_count,
             status = CASE
+              WHEN j.status = 'cancelled' THEN 'cancelled'
               WHEN j.sent_count + j.failed_count + failed_delta.failed_count >= j.total_recipients
                 THEN CASE WHEN j.failed_count + failed_delta.failed_count > 0 THEN 'completed_with_errors' ELSE 'completed' END
               ELSE 'running'
             END,
             completed_at = CASE
+              WHEN j.status = 'cancelled' THEN j.completed_at
               WHEN j.sent_count + j.failed_count + failed_delta.failed_count >= j.total_recipients
                 THEN COALESCE(j.completed_at, CURRENT_TIMESTAMP)
               ELSE NULL
             END
        FROM failed_delta
-      WHERE j.id = failed_delta.job_id AND j.status <> 'cancelled'`,
+      WHERE j.id = failed_delta.job_id`,
     [recipientId, Math.max(1, Math.min(3600, Number(delaySeconds) || 30)), MAX_ATTEMPTS, String(error || 'Telegram delivery failed')]
   );
 }
@@ -234,16 +238,18 @@ export async function markBroadcastRecipientFailed(recipientId, error) {
      UPDATE broadcast_jobs j
         SET failed_count = j.failed_count + 1,
             status = CASE
+              WHEN j.status = 'cancelled' THEN 'cancelled'
               WHEN j.sent_count + j.failed_count + 1 >= j.total_recipients
                 THEN 'completed_with_errors'
               ELSE 'running'
             END,
             completed_at = CASE
+              WHEN j.status = 'cancelled' THEN j.completed_at
               WHEN j.sent_count + j.failed_count + 1 >= j.total_recipients
                 THEN COALESCE(j.completed_at, CURRENT_TIMESTAMP)
               ELSE NULL
             END
-       WHERE j.id IN (SELECT job_id FROM updated) AND j.status <> 'cancelled'`,
+       WHERE j.id IN (SELECT job_id FROM updated)`,
     [recipientId, String(error || 'Telegram delivery failed')]
   );
 }
@@ -262,7 +268,9 @@ export async function getBroadcastJob(jobId) {
 export async function getRecentBroadcastJobs(limit = 5) {
   const safeLimit = Math.max(1, Math.min(20, Number.parseInt(limit, 10) || 5));
   const result = await query(
-    `SELECT id, status, total_recipients, sent_count, failed_count, created_at, completed_at
+    `SELECT id, status, total_recipients, sent_count, failed_count,
+              (SELECT COUNT(*)::int FROM broadcast_recipients r WHERE r.job_id = broadcast_jobs.id AND r.status = 'cancelled') AS cancelled_count,
+              created_at, completed_at
        FROM broadcast_jobs
       ORDER BY created_at DESC
       LIMIT $1`,
