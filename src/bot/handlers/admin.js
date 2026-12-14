@@ -11,6 +11,7 @@ import { getAllDepartments } from '../../db/queries/departments.js';
 import { escapeHtml } from '../utils/formatters.js';
 import { canAdmin } from '../utils/adminPermissions.js';
 import { listManagedAdmins, grantAdminRole, revokeAdminRole } from '../../db/queries/admins.js';
+import { getRecentAdminAuditEvents } from '../../db/queries/adminAudit.js';
 
 export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
@@ -251,6 +252,7 @@ export async function handleAdminManage(ctx) {
   text += 'Bootstrap super-adminlar ADMIN_TELEGRAM_IDS orqali boshqariladi va bu ro‘yxatdan o‘chirilmaydi.';
   const kb = new InlineKeyboard().text('➕ Administrator qo‘shish / rol berish', 'admin_role_add').row()
     .text('➖ Administrator vakolatini bekor qilish', 'admin_role_remove').row()
+    .text('📜 Audit jurnali', 'admin_audit_log').row()
     .text('🔄 Yangilash', 'admin_manage').row().text('⬅️ Admin paneli', 'admin_panel');
   if (ctx.callbackQuery) {
     await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
@@ -258,6 +260,31 @@ export async function handleAdminManage(ctx) {
   } else {
     await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
   }
+}
+
+export async function handleAdminAuditLog(ctx) {
+  if (!canAdmin(ctx, 'admin.manage')) { await ctx.answerCallbackQuery('Faqat super-admin audit jurnalini ko‘ra oladi.', { show_alert: true }); return; }
+  const events = await getRecentAdminAuditEvents(20);
+  const labels = {
+    'broadcast.created': 'E’lon yaratildi',
+    'broadcast.cancelled': 'E’lon bekor qilindi',
+    'admin.role_granted': 'Administrator vakolati berildi / yangilandi',
+    'admin.role_revoked': 'Administrator vakolati bekor qilindi'
+  };
+  let text = '📜 <b>Administratorlar audit jurnali</b>\\n\\n';
+  if (!events.length) text += 'Hozircha qayd etilgan amallar yo‘q.';
+  else {
+    text += events.map(event => {
+      const date = new Date(event.created_at).toLocaleString('uz-UZ');
+      const target = event.target_id ? `\\n   Nishon: <code>${escapeHtml(event.target_id)}</code>` : '';
+      const role = event.metadata?.role ? `\\n   Rol: <b>${escapeHtml(event.metadata.role)}</b>` : '';
+      const recipients = Number.isFinite(Number(event.metadata?.recipient_count)) ? `\\n   Qabul qiluvchilar: ${Number(event.metadata.recipient_count)}` : '';
+      return `• <b>${escapeHtml(labels[event.action] || event.action)}</b>\\n   Bajaruvchi: <code>${event.actor_telegram_id}</code>${target}${role}${recipients}\\n   <i>${date}</i>`;
+    }).join('\\n\\n');
+  }
+  const kb = new InlineKeyboard().text('⬅️ Administratorlar', 'admin_manage').text('⚙️ Admin paneli', 'admin_panel');
+  await ctx.editMessageText(text.slice(0, 3900), { parse_mode: 'HTML', reply_markup: kb });
+  await ctx.answerCallbackQuery();
 }
 
 export async function handleAdminRolePrompt(ctx, action) {
