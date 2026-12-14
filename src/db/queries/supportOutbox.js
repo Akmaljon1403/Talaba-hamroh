@@ -1,4 +1,5 @@
 import { getPool, query } from '../pool.js';
+import { insertAdminAuditEvent } from './adminAudit.js';
 
 const MAX_ATTEMPTS = 5;
 
@@ -13,7 +14,8 @@ export async function enqueueSupportMessage({
   senderRole,
   senderId,
   messageText,
-  deliveries
+  deliveries,
+  actorId = null
 }, poolOverride = null) {
   const conversation = positiveId(conversationId, 'Yordam suhbati IDsi');
   const sender = positiveId(senderId, 'Xabar yuboruvchi IDsi');
@@ -67,6 +69,11 @@ export async function enqueueSupportMessage({
       );
     }
 
+    if (senderRole === 'admin' && actorId) {
+      await insertAdminAuditEvent(client, {
+        actorId, action: 'support.reply_sent', targetType: 'support_conversation', targetId: conversation
+      });
+    }
     await client.query('COMMIT');
     return { supportMessageId, queuedDeliveries: deliveries.length };
   } catch (error) {
@@ -224,7 +231,7 @@ export async function markSupportDeliveryFailed(deliveryId, error, poolOverride 
   }
 }
 
-export async function closeSupportConversationAndQueueNotification(conversationId, messageText, poolOverride = null) {
+export async function closeSupportConversationAndQueueNotification(conversationId, messageText, actorId = null, poolOverride = null) {
   const conversation = positiveId(conversationId, 'Yordam suhbati IDsi');
   const body = String(messageText || '').trim();
   if (!body || body.length > 3500) throw new Error('Yopilish bildirishnomasi 1–3500 belgidan iborat bo‘lishi kerak.');
@@ -260,6 +267,11 @@ export async function closeSupportConversationAndQueueNotification(conversationI
       [conversation, userId, body]
     );
 
+    if (actorId) {
+      await insertAdminAuditEvent(client, {
+        actorId, action: 'support.conversation_closed', targetType: 'support_conversation', targetId: conversation
+      });
+    }
     await client.query('COMMIT');
     return { userId };
   } catch (error) {
