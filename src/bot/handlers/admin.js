@@ -202,9 +202,6 @@ export async function handleAdminCancelBroadcast(ctx, jobId) {
     return;
   }
   const result = await cancelBroadcastJob(jobId, ctx.from.id);
-  await ctx.answerCallbackQuery(result.cancelled
-    ? `#${jobId} vazifasi bekor qilindi.`
-    : 'Vazifa topilmadi yoki uni bekor qilib bo‘lmaydi.');
   await handleAdminBroadcastStatus(ctx);
 }
 
