@@ -10,6 +10,7 @@ import { addTeacher } from '../../db/queries/teachers.js';
 import { getAllDepartments } from '../../db/queries/departments.js';
 import { escapeHtml } from '../utils/formatters.js';
 import { canAdmin } from '../utils/adminPermissions.js';
+import { listManagedAdmins, grantAdminRole, revokeAdminRole } from '../../db/queries/admins.js';
 
 export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
@@ -240,6 +241,33 @@ export async function handleAdminAddTeacherPrompt(ctx) {
   await ctx.answerCallbackQuery();
 }
 
+export async function handleAdminManage(ctx) {
+  if (!canAdmin(ctx, 'admin.manage')) { await ctx.answerCallbackQuery('Faqat super-admin administratorlarni boshqarishi mumkin.', { show_alert: true }); return; }
+  const admins = await listManagedAdmins();
+  let text = '🛡 <b>Administratorlarni boshqarish</b>\n\n';
+  if (!admins.length) text += 'Hozircha bazada alohida rolga ega administratorlar yo‘q.\n';
+  else text += admins.map(item => `• <code>${item.telegram_id}</code> — ${escapeHtml(item.full_name || 'Ism ko‘rsatilmagan')} (${item.role})`).join('\n') + '\n\n';
+  text += 'Bootstrap super-adminlar ADMIN_TELEGRAM_IDS orqali boshqariladi va bu ro‘yxatdan o‘chirilmaydi.';
+  const kb = new InlineKeyboard().text('➕ Administrator qo‘shish / rol berish', 'admin_role_add').row()
+    .text('➖ Administrator vakolatini bekor qilish', 'admin_role_remove').row()
+    .text('🔄 Yangilash', 'admin_manage').row().text('⬅️ Admin paneli', 'admin_panel');
+  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
+  await ctx.answerCallbackQuery();
+}
+
+export async function handleAdminRolePrompt(ctx, action) {
+  if (!canAdmin(ctx, 'admin.manage')) { await ctx.answerCallbackQuery('Faqat super-admin administratorlarni boshqarishi mumkin.', { show_alert: true }); return; }
+  if (!['add', 'remove'].includes(action)) return;
+  await deleteWorkflowState(ctx.from.id);
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: action === 'add' ? 'admin_role_add' : 'admin_role_remove' });
+  const instructions = action === 'add'
+    ? 'Telegram ID | rol | F.I.Sh. (ixtiyoriy)\n\nRollar: admin, moderator, viewer\nMasalan: 123456789 | moderator | Ali Valiyev'
+    : 'Vakolatini bekor qilmoqchi bo‘lgan administratorning Telegram ID raqamini yuboring.';
+  await ctx.editMessageText('🛡 <b>Administrator vakolatlarini boshqarish</b>\n\n' + instructions + '\n\nBekor qilish: /cancel',
+    { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('❌ Bekor qilish', 'admin_manage') });
+  await ctx.answerCallbackQuery();
+}
+
 export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return false;
@@ -250,7 +278,7 @@ export async function processAdminInput(ctx) {
   const persistedState = ctx.workflowStates?.admin || null;
   const state = persistedState?.scope === 'admin' ? persistedState : null;
   if (!state) return false;
-  const requiredPermission = state.action === 'broadcast' ? 'broadcast.manage' : 'content.manage';
+  const requiredPermission = state.action === 'broadcast' ? 'broadcast.manage' : state.action.startsWith('admin_role_') ? 'admin.manage' : 'content.manage';
   if (!canAdmin(ctx, requiredPermission)) {
     await deleteWorkflowState(userId, 'admin');
     await ctx.reply('⛔️ Ushbu amal uchun administrator vakolati yetarli emas. Jarayon bekor qilindi.');
@@ -264,6 +292,28 @@ export async function processAdminInput(ctx) {
     await deleteWorkflowState(userId, 'admin');
     await ctx.reply('Admin amali bekor qilindi.');
     await handleAdminPanel(ctx);
+    return true;
+  }
+
+  if (state.action === 'admin_role_add') {
+    await deleteWorkflowState(userId, 'admin');
+    const parts = text.split('|').map(part => part.trim());
+    if (parts.length < 2 || parts.length > 3) { await ctx.reply('Format: Telegram ID | rol | F.I.Sh. (ixtiyoriy).'); return true; }
+    try {
+      const result = await grantAdminRole({ actorId: userId, targetId: parts[0], role: parts[1].toLowerCase(), fullName: parts[2] || null });
+      await ctx.reply(`✅ <code>${result.telegramId}</code> uchun ${result.role} vakolati berildi. Amal audit jurnaliga yozildi.`, { parse_mode: 'HTML' });
+    } catch (error) { await ctx.reply('⚠️ Vakolat berilmadi: ' + escapeHtml(error.message)); }
+    await handleAdminManage(ctx);
+    return true;
+  }
+
+  if (state.action === 'admin_role_remove') {
+    await deleteWorkflowState(userId, 'admin');
+    try {
+      const result = await revokeAdminRole({ actorId: userId, targetId: text.trim() });
+      await ctx.reply(result.revoked ? `✅ <code>${result.telegramId}</code> administrator vakolati bekor qilindi. Amal audit jurnaliga yozildi.` : 'Bunday administrator topilmadi.', { parse_mode: 'HTML' });
+    } catch (error) { await ctx.reply('⚠️ Vakolat bekor qilinmadi: ' + escapeHtml(error.message)); }
+    await handleAdminManage(ctx);
     return true;
   }
 
