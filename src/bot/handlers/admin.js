@@ -105,7 +105,7 @@ export async function handleAdminUnanswered(ctx) {
 
 export async function handleAdminResolveUq(ctx, uqId) {
   if (!canAdmin(ctx, 'unanswered.manage')) return;
-  await resolveUnansweredQuestion(uqId);
+  await resolveUnansweredQuestion(uqId, ctx.from.id);
   await ctx.answerCallbackQuery(`So‘rov #${uqId} hal qilindi deb belgilandi!`);
   await handleAdminUnanswered(ctx);
 }
@@ -145,7 +145,7 @@ export async function handleAdminFeedback(ctx) {
 
 export async function handleAdminMarkFeedback(ctx, feedbackId) {
   if (!canAdmin(ctx, 'feedback.manage')) return;
-  await markFeedbackReviewed(feedbackId);
+  await markFeedbackReviewed(feedbackId, ctx.from.id);
   await ctx.answerCallbackQuery(`Fikr #${feedbackId} ko‘rib chiqildi deb belgilandi!`);
   await handleAdminFeedback(ctx);
 }
@@ -269,7 +269,14 @@ export async function handleAdminAuditLog(ctx) {
     'broadcast.created': 'E’lon yaratildi',
     'broadcast.cancelled': 'E’lon bekor qilindi',
     'admin.role_granted': 'Administrator vakolati berildi / yangilandi',
-    'admin.role_revoked': 'Administrator vakolati bekor qilindi'
+    'admin.role_revoked': 'Administrator vakolati bekor qilindi',
+    'feedback.reviewed': 'Talaba fikri ko‘rib chiqildi',
+    'unanswered.resolved': 'Javobsiz so‘rov hal qilindi',
+    'content.record_updated': 'Ma’lumot yozuvi tahrirlandi',
+    'content.book_added': 'Elektron kitob qo‘shildi',
+    'content.teacher_added': 'O‘qituvchi qo‘shildi',
+    'support.reply_sent': 'Yordam suhbatiga javob yuborildi',
+    'support.conversation_closed': 'Yordam suhbati yopildi'
   };
   let text = '📜 <b>Administratorlar audit jurnali</b>\\n\\n';
   if (!events.length) text += 'Hozircha qayd etilgan amallar yo‘q.';
