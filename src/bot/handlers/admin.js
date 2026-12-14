@@ -243,6 +243,7 @@ export async function handleAdminAddTeacherPrompt(ctx) {
 
 export async function handleAdminManage(ctx) {
   if (!canAdmin(ctx, 'admin.manage')) { await ctx.answerCallbackQuery('Faqat super-admin administratorlarni boshqarishi mumkin.', { show_alert: true }); return; }
+  if (ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin');
   const admins = await listManagedAdmins();
   let text = '🛡 <b>Administratorlarni boshqarish</b>\n\n';
   if (!admins.length) text += 'Hozircha bazada alohida rolga ega administratorlar yo‘q.\n';
@@ -251,8 +252,12 @@ export async function handleAdminManage(ctx) {
   const kb = new InlineKeyboard().text('➕ Administrator qo‘shish / rol berish', 'admin_role_add').row()
     .text('➖ Administrator vakolatini bekor qilish', 'admin_role_remove').row()
     .text('🔄 Yangilash', 'admin_manage').row().text('⬅️ Admin paneli', 'admin_panel');
-  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
-  await ctx.answerCallbackQuery();
+  if (ctx.callbackQuery) {
+    await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
+    await ctx.answerCallbackQuery();
+  } else {
+    await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
+  }
 }
 
 export async function handleAdminRolePrompt(ctx, action) {
