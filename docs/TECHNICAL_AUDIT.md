@@ -170,3 +170,12 @@ Administrator data-edit field selection now uses the durable `admin_edit` workfl
 **Latest verification:** GitHub Actions run [49327751776](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49327751776) on commit `52a7b1699af623bd33ad0848c79d0682ff942427` completed successfully. JavaScript syntax checks passed and the automated suite reported **57 passed, 0 failed**.
 
 The earlier statements that broadcast cancellation remains outstanding are superseded by this section. No Render deployment, production Neon migration, or live Telegram broadcast was performed.
+
+
+### Administrator audit trail (branch implementation)
+
+- Added versioned migration `007_admin_audit_logs` for an append-only event table with actor, action, target, allowlisted metadata, and time indexes.
+- Broadcast creation and cancellation write their audit event in the same PostgreSQL transaction as the business operation. If the audit insert fails, the broadcast operation rolls back instead of silently proceeding without a record.
+- The event writer validates actor IDs, action names, target identifiers, and metadata. It deliberately rejects message bodies and arbitrary metadata keys to avoid storing student content or unnecessary personal data.
+- This first increment records broadcast creation and cancellation only. It is not yet a complete audit of every administrator action, and the table is not exposed as a user-facing history screen.
+- The migration is registered as version `007_admin_audit_logs`; it has not been run against production Neon.
