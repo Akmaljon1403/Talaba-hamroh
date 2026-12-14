@@ -167,7 +167,8 @@ export async function handleSupportPrompt(ctx) {
     return;
   }
 
-  if (!config.adminIds.length) {
+  const activeAdminIds = await listActiveAdminIds();
+  if (!activeAdminIds.length) {
     await ctx.reply('Hozirda administratorlar sozlanmagan. Iltimos, keyinroq qayta urinib ko‘ring.');
     return;
   }
