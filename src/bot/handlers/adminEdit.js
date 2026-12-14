@@ -1,5 +1,6 @@
 import { InlineKeyboard } from 'grammy';
-import { query } from '../../db/pool.js';
+import { query, getPool } from '../../db/pool.js';
+import { insertAdminAuditEvent } from '../../db/queries/adminAudit.js';
 import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 import { canAdmin } from '../utils/adminPermissions.js';
 
@@ -380,11 +381,29 @@ export async function processAdminEditInput(ctx) {
     if (!field) throw new Error('Tahrirlanadigan maydon topilmadi.');
     const value = normalizeAdminEditValue(state.entity, state.field, text);
     const setClause = '"' + state.field + '" = $1' + (entity.updatedAt ? ', updated_at = CURRENT_TIMESTAMP' : '');
-    const result = await query(
-      'UPDATE ' + entity.table + ' SET ' + setClause + ' WHERE id = $2 RETURNING id, ' + entity.titleField + ' AS item_title',
-      [value, state.id]
-    );
-    if (!result.rowCount) throw new Error('Yozuv topilmadi yoki yangilanmadi.');
+    const client = await getPool().connect();
+    let result;
+    try {
+      await client.query('BEGIN');
+      result = await client.query(
+        'UPDATE ' + entity.table + ' SET ' + setClause + ' WHERE id = $2 RETURNING id, ' + entity.titleField + ' AS item_title',
+        [value, state.id]
+      );
+      if (!result.rowCount) throw new Error('Yozuv topilmadi yoki yangilanmadi.');
+      await insertAdminAuditEvent(client, {
+        actorId: userId,
+        action: 'content.record_updated',
+        targetType: state.entity,
+        targetId: result.rows[0].id,
+        metadata: { entity: state.entity, field: state.field }
+      });
+      await client.query('COMMIT');
+    } catch (transactionError) {
+      try { await client.query('ROLLBACK'); } catch (rollbackError) { console.error('[ADMIN EDIT] Rollback failed:', rollbackError.message); }
+      throw transactionError;
+    } finally {
+      client.release();
+    }
 
     await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply(
