@@ -113,17 +113,19 @@ export async function claimNextBroadcastRecipient() {
      UPDATE broadcast_jobs j
         SET failed_count = j.failed_count + expired_counts.failed_delta,
             status = CASE
+              WHEN j.status = 'cancelled' THEN 'cancelled'
               WHEN j.sent_count + j.failed_count + expired_counts.failed_delta >= j.total_recipients
                 THEN CASE WHEN j.failed_count + expired_counts.failed_delta > 0 THEN 'completed_with_errors' ELSE 'completed' END
               ELSE 'running'
             END,
             completed_at = CASE
+              WHEN j.status = 'cancelled' THEN j.completed_at
               WHEN j.sent_count + j.failed_count + expired_counts.failed_delta >= j.total_recipients
                 THEN COALESCE(j.completed_at, CURRENT_TIMESTAMP)
               ELSE NULL
             END
        FROM expired_counts
-      WHERE j.id = expired_counts.job_id AND j.status <> 'cancelled'`,
+      WHERE j.id = expired_counts.job_id`,
     [MAX_ATTEMPTS]
   );
 
