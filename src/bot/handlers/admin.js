@@ -9,6 +9,7 @@ import { addBook } from '../../db/queries/books.js';
 import { addTeacher } from '../../db/queries/teachers.js';
 import { getAllDepartments } from '../../db/queries/departments.js';
 import { escapeHtml } from '../utils/formatters.js';
+import { canAdmin } from '../utils/adminPermissions.js';
 
 export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
@@ -28,7 +29,7 @@ export async function handleAdminPanel(ctx) {
     `Farg‘ona jamoat salomatligi tibbiyot instituti «Talaba Hamrohi» botining ichki boshqaruv xizmatiga xush kelibsiz.\n\n` +
     `<i>Quyidagi amallardan birini tanlang:</i>`;
 
-  const kb = getAdminKeyboard();
+  const kb = getAdminKeyboard(ctx);
 
   if (ctx.callbackQuery) {
     await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
@@ -39,7 +40,7 @@ export async function handleAdminPanel(ctx) {
 }
 
 export async function handleAdminStats(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'dashboard.read')) return;
 
   const stats = await getDashboardStats();
 
@@ -74,7 +75,7 @@ export async function handleAdminStats(ctx) {
 }
 
 export async function handleAdminUnanswered(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'unanswered.manage')) return;
 
   const items = await getUnansweredQuestions(10);
   if (!items || items.length === 0) {
@@ -101,14 +102,14 @@ export async function handleAdminUnanswered(ctx) {
 }
 
 export async function handleAdminResolveUq(ctx, uqId) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'unanswered.manage')) return;
   await resolveUnansweredQuestion(uqId);
   await ctx.answerCallbackQuery(`So‘rov #${uqId} hal qilindi deb belgilandi!`);
   await handleAdminUnanswered(ctx);
 }
 
 export async function handleAdminFeedback(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'feedback.manage')) return;
 
   const items = await getRecentFeedback(8);
   if (!items || items.length === 0) {
@@ -141,14 +142,14 @@ export async function handleAdminFeedback(ctx) {
 }
 
 export async function handleAdminMarkFeedback(ctx, feedbackId) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'feedback.manage')) return;
   await markFeedbackReviewed(feedbackId);
   await ctx.answerCallbackQuery(`Fikr #${feedbackId} ko‘rib chiqildi deb belgilandi!`);
   await handleAdminFeedback(ctx);
 }
 
 export async function handleAdminBroadcastPrompt(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'broadcast.manage')) return;
 
   await deleteWorkflowState(ctx.from.id);
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'broadcast' });
@@ -162,7 +163,7 @@ export async function handleAdminBroadcastPrompt(ctx) {
 }
 
 export async function handleAdminBroadcastStatus(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'broadcast.manage')) return;
 
   const jobs = await getRecentBroadcastJobs(5);
   const statusLabels = {
@@ -197,8 +198,8 @@ export async function handleAdminBroadcastStatus(ctx) {
 
 
 export async function handleAdminCancelBroadcast(ctx, jobId) {
-  if (!ctx.isAdmin) {
-    await ctx.answerCallbackQuery('Sizda admin ruxsati yo‘q.');
+  if (!canAdmin(ctx, 'broadcast.manage')) {
+    await ctx.answerCallbackQuery('Sizda bu amal uchun ruxsat yo‘q.');
     return;
   }
   const result = await cancelBroadcastJob(jobId, ctx.from.id);
@@ -206,7 +207,7 @@ export async function handleAdminCancelBroadcast(ctx, jobId) {
 }
 
 export async function handleAdminAddBookPrompt(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'content.manage')) return;
 
   await deleteWorkflowState(ctx.from.id);
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_book' });
@@ -223,7 +224,7 @@ export async function handleAdminAddBookPrompt(ctx) {
 }
 
 export async function handleAdminAddTeacherPrompt(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'content.manage')) return;
 
   await deleteWorkflowState(ctx.from.id);
   await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_teacher' });
@@ -249,6 +250,12 @@ export async function processAdminInput(ctx) {
   const persistedState = ctx.workflowStates?.admin || null;
   const state = persistedState?.scope === 'admin' ? persistedState : null;
   if (!state) return false;
+  const requiredPermission = state.action === 'broadcast' ? 'broadcast.manage' : 'content.manage';
+  if (!canAdmin(ctx, requiredPermission)) {
+    await deleteWorkflowState(userId, 'admin');
+    await ctx.reply('⛔️ Ushbu amal uchun administrator vakolati yetarli emas. Jarayon bekor qilindi.');
+    return true;
+  }
 
   const text = ctx.message?.text;
   if (!text) return false;
