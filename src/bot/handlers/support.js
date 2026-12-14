@@ -7,6 +7,7 @@ import {
 } from '../../db/queries/supportOutbox.js';
 import { getMainKeyboard, getCancelKeyboard } from '../keyboards/main.js';
 import { canAdmin } from '../utils/adminPermissions.js';
+import { listActiveAdminIds } from '../../db/queries/admins.js';
 import {
   setWorkflowState,
   getWorkflowState,
@@ -132,7 +133,7 @@ function buildStudentProfileText(conversation, details = {}) {
 }
 
 async function buildAdminDeliveries(conversation, messageText, isNew = false) {
-  const allAdminIds = config.adminIds;
+  const allAdminIds = await listActiveAdminIds();
   if (!allAdminIds.length) return [];
 
   const details = await getStudentDetails(conversation);
