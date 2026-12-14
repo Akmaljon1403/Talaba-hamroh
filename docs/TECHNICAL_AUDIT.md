@@ -157,3 +157,16 @@ Feedback composition now uses the durable `feedback` workflow scope rather than 
 
 
 Administrator data-edit field selection now uses the durable `admin_edit` workflow scope. The edit target (entity, record ID, and field key) survives a restart; successful save, cancellation, or navigation clears the state. Entering another text-entry mode clears the conflicting workflow state.
+
+
+### Broadcast cancellation and latest CI verification
+
+- Administrator broadcast status now exposes a cancellation action for queued and running jobs.
+- Cancellation runs in a PostgreSQL transaction: the job is marked cancelled and all recipients that are still pending are marked cancelled. A delivery already in progress cannot be recalled from Telegram; it is allowed to finish or fail, and its final delivery count is recorded without reopening the cancelled job.
+- New recipient claims only select queued/running jobs, so a cancelled job cannot continue dispatching its remaining pending recipients.
+- The status screen reports the cancelled-recipient count. Completed jobs cannot be cancelled again.
+- Added isolated transaction tests for successful cancellation, missing/completed jobs, identifier validation, and rollback behavior.
+
+**Latest verification:** GitHub Actions run [49327751776](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49327751776) on commit `52a7b1699af623bd33ad0848c79d0682ff942427` completed successfully. JavaScript syntax checks passed and the automated suite reported **57 passed, 0 failed**.
+
+The earlier statements that broadcast cancellation remains outstanding are superseded by this section. No Render deployment, production Neon migration, or live Telegram broadcast was performed.
