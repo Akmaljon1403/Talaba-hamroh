@@ -162,7 +162,7 @@ export async function handleSupportPrompt(ctx) {
   const userId = ctx.from?.id;
   if (!userId) return;
 
-  if (canAdmin(ctx, 'support.manage')) {
+  if (ctx.isAdmin) {
     await ctx.reply('Bu tugma talabalar uchun. Yangi murojaatlarni ⚙️ Admin boshqaruvi → 🆘 Yordam so‘rovlari bo‘limidan ko‘rishingiz mumkin.');
     return;
   }
