@@ -1,11 +1,14 @@
 const ALLOWED_ACTIONS = new Set([
   'broadcast.created',
-  'broadcast.cancelled'
+  'broadcast.cancelled',
+  'admin.role_granted',
+  'admin.role_revoked'
 ]);
 
 const ALLOWED_METADATA_KEYS = new Set([
   'recipient_count',
-  'status'
+  'status',
+  'role'
 ]);
 
 export async function insertAdminAuditEvent(client, {
