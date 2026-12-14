@@ -302,7 +302,8 @@ export async function handleSupportClose(ctx, conversationId) {
   try {
     const closed = await closeSupportConversationAndQueueNotification(
       conversationId,
-      '✅ Administrator yordam suhbatini yakunladi. Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.'
+      '✅ Administrator yordam suhbatini yakunladi. Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.',
+      ctx.from.id
     );
     if (!closed) {
       await ctx.answerCallbackQuery('Suhbat allaqachon yopilgan yoki topilmadi.', { show_alert: true });
@@ -381,6 +382,7 @@ export async function processSupportMessage(ctx) {
         senderRole: 'admin',
         senderId: userId,
         messageText,
+        actorId: userId,
         deliveries: [{
           recipientId: claim.rows[0].user_id,
           messageText: `📩 Administrator javobi:\n\n${messageText}`,
