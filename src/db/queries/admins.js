@@ -21,7 +21,13 @@ async function refreshAdminRoleCache() {
 
 async function ensureRoleCache() {
   if (Date.now() < cacheExpiresAt) return;
-  if (!refreshPromise) refreshPromise = refreshAdminRoleCache().finally(() => { refreshPromise = null; });
+  if (!refreshPromise) {
+    refreshPromise = refreshAdminRoleCache().catch((error) => {
+      roleCache = new Map();
+      cacheExpiresAt = Date.now() + 5_000;
+      throw error;
+    }).finally(() => { refreshPromise = null; });
+  }
   await refreshPromise;
 }
 
@@ -64,6 +70,13 @@ export async function grantAdminRole({ actorId, targetId, role, fullName = null 
        ON CONFLICT (telegram_id) DO UPDATE SET full_name = COALESCE(EXCLUDED.full_name, admins.full_name), role = EXCLUDED.role`,
       [target, name || null, role]
     );
+    if (role === ADMIN_ROLES.VIEWER) {
+      await client.query(
+        `UPDATE support_conversations SET assigned_admin_id = NULL, updated_at = CURRENT_TIMESTAMP
+          WHERE assigned_admin_id = $1 AND status = 'open'`,
+        [target]
+      );
+    }
     await insertAdminAuditEvent(client, { actorId: actor, action: 'admin.role_granted', targetType: 'admin', targetId: target, metadata: { role } });
     await client.query('COMMIT');
     cacheExpiresAt = 0;
@@ -83,6 +96,11 @@ export async function revokeAdminRole({ actorId, targetId }, poolOverride = null
     await client.query('BEGIN');
     const result = await client.query('DELETE FROM admins WHERE telegram_id = $1 RETURNING telegram_id', [target]);
     if (!result.rowCount) { await client.query('ROLLBACK'); return { revoked: false }; }
+    await client.query(
+      `UPDATE support_conversations SET assigned_admin_id = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE assigned_admin_id = $1 AND status = 'open'`,
+      [target]
+    );
     await insertAdminAuditEvent(client, { actorId: actor, action: 'admin.role_revoked', targetType: 'admin', targetId: target });
     await client.query('COMMIT');
     cacheExpiresAt = 0;
