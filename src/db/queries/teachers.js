@@ -28,8 +28,8 @@ export async function getAllTeachers() {
   return res.rows;
 }
 
-export async function addTeacher({ fullName, departmentId, position, contact, source, addedBy }) {
-  const client = await getPool().connect();
+export async function addTeacher({ fullName, departmentId, position, contact, source, addedBy }, poolOverride = null) {
+  const client = await (poolOverride || getPool()).connect();
   try {
     await client.query('BEGIN');
     const res = await client.query(
