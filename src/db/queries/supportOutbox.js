@@ -231,12 +231,14 @@ export async function markSupportDeliveryFailed(deliveryId, error, poolOverride 
   }
 }
 
-export async function closeSupportConversationAndQueueNotification(conversationId, messageText, actorId = null, poolOverride = null) {
+export async function closeSupportConversationAndQueueNotification(conversationId, messageText, actorIdOrPool = null, poolOverride = null) {
+  // Preserve the earlier test/integration signature where the pool was argument three.
+  const actorId = actorIdOrPool && typeof actorIdOrPool.connect === 'function' ? null : actorIdOrPool;
+  const pool = actorIdOrPool && typeof actorIdOrPool.connect === 'function' ? actorIdOrPool : (poolOverride || getPool());
   const conversation = positiveId(conversationId, 'Yordam suhbati IDsi');
   const body = String(messageText || '').trim();
   if (!body || body.length > 3500) throw new Error('Yopilish bildirishnomasi 1–3500 belgidan iborat bo‘lishi kerak.');
 
-  const pool = poolOverride || getPool();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
