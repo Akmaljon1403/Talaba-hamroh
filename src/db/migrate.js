@@ -13,7 +13,8 @@ const MIGRATIONS = [
   { version: '004_durable_broadcast_jobs', file: path.join('migrations', '004_durable_broadcast_jobs.sql') },
   { version: '005_scoped_workflow_states', file: path.join('migrations', '005_scoped_workflow_states.sql') },
   { version: '006_support_outbox', file: path.join('migrations', '006_support_outbox.sql') },
-  { version: '007_admin_audit_logs', file: path.join('migrations', '007_admin_audit_logs.sql') }
+  { version: '007_admin_audit_logs', file: path.join('migrations', '007_admin_audit_logs.sql') },
+  { version: '008_admin_roles', file: path.join('migrations', '008_admin_roles.sql') }
 ];
 
 export async function runMigrations(poolOverride = null) {
