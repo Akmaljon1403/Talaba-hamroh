@@ -3,7 +3,7 @@ import { getAdminKeyboard } from '../keyboards/admin.js';
 import { getDashboardStats } from '../../db/queries/stats.js';
 import { getUnansweredQuestions, resolveUnansweredQuestion } from '../../db/queries/unanswered.js';
 import { getRecentFeedback, markFeedbackReviewed } from '../../db/queries/feedback.js';
-import { createBroadcastJob, getRecentBroadcastJobs } from '../../db/queries/broadcastJobs.js';
+import { createBroadcastJob, getRecentBroadcastJobs, cancelBroadcastJob } from '../../db/queries/broadcastJobs.js';
 import { setWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 import { addBook } from '../../db/queries/books.js';
 import { addTeacher } from '../../db/queries/teachers.js';
@@ -174,6 +174,7 @@ export async function handleAdminBroadcastStatus(ctx) {
   };
 
   let text = '📬 <b>So‘nggi e’lonlar holati</b>\n\n';
+  const kb = new InlineKeyboard();
   if (!jobs.length) {
     text += 'Hozircha e’lon yuborish vazifalari mavjud emas.';
   } else {
@@ -182,17 +183,29 @@ export async function handleAdminBroadcastStatus(ctx) {
       text += `🆔 <b>#${job.id}</b> — ${statusLabels[job.status] || job.status}\n`;
       text += `✅ Yetkazildi: ${job.sent_count}/${job.total_recipients}\n`;
       text += `⚠️ Xatolik: ${job.failed_count}\n`;
+      if (job.cancelled_count) text += `⏹ Bekor qilingan: ${job.cancelled_count}\n`;
+      if (['queued', 'running'].includes(job.status)) kb.text(`⏹ Bekor qilish #${job.id}`, `admin_broadcast_cancel:${job.id}`).row();
       text += `🕒 ${date}\n\n`;
     }
   }
 
-  const kb = new InlineKeyboard()
-    .text('🔄 Yangilash', 'admin_broadcast_status')
-    .row()
-    .text('⬅️ Admin panelga', 'admin_panel');
+  kb.text('🔄 Yangilash', 'admin_broadcast_status').row().text('⬅️ Admin panelga', 'admin_panel');
 
   await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
   await ctx.answerCallbackQuery();
+}
+
+
+export async function handleAdminCancelBroadcast(ctx, jobId) {
+  if (!ctx.isAdmin) {
+    await ctx.answerCallbackQuery('Sizda admin ruxsati yo‘q.');
+    return;
+  }
+  const result = await cancelBroadcastJob(jobId, ctx.from.id);
+  await ctx.answerCallbackQuery(result.cancelled
+    ? `#${jobId} vazifasi bekor qilindi.`
+    : 'Vazifa topilmadi yoki uni bekor qilib bo‘lmaydi.');
+  await handleAdminBroadcastStatus(ctx);
 }
 
 export async function handleAdminAddBookPrompt(ctx) {
