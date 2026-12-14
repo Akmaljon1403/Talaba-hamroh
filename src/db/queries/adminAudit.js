@@ -1,3 +1,5 @@
+import { query } from '../pool.js';
+
 const ALLOWED_ACTIONS = new Set([
   'broadcast.created',
   'broadcast.cancelled',
@@ -57,7 +59,6 @@ export async function insertAdminAuditEvent(client, {
 
 export async function getRecentAdminAuditEvents(limit = 20) {
   const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 50)) : 20;
-  const { query } = await import('../pool.js');
   const result = await query(
     `SELECT id, actor_telegram_id, action, target_type, target_id, metadata, created_at
        FROM admin_audit_logs
