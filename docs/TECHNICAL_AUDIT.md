@@ -215,3 +215,24 @@ The earlier statements that broadcast cancellation remains outstanding are super
 - GitHub Actions run `49333494630` on commit `71e55ba33be406781d382acf2f788ce7aedae6b9` completed successfully: JavaScript syntax checks passed and **68 tests passed, 0 failed**.
 
 The role-management interface and migration `008_admin_roles` exist only on the audit branch. They are not active in production until the branch is reviewed, merged, deployed, and the additive migration is applied through the approved release process. No production database or Render service was changed during this audit.
+
+
+### Expanded administrator audit coverage
+
+The audit trail now records the following administrator operations:
+
+- Broadcast creation and cancellation.
+- Administrator role grants, role changes, and revocations.
+- Content record field updates, recording the entity and field name but never the old/new field values.
+- Electronic book and teacher creation, recording a short title/name only.
+- Student feedback marked as reviewed.
+- Unanswered search requests marked as resolved.
+- Administrator replies in support conversations and support conversation closures.
+
+For operations that change database state, the audit event is inserted in the same PostgreSQL transaction as the business write. If the audit insert fails, the operation rolls back. Support replies are audited alongside the support transcript and outbox enqueue, not after Telegram delivery; the audit therefore records the administrator action and durable queueing, not a claim that Telegram delivered the message.
+
+The audit metadata remains allowlisted and bounded. It does not store message bodies, student feedback text, support transcripts, or edited field values. The super-admin audit screen now displays safe title/entity/field metadata where applicable.
+
+**Latest verification:** GitHub Actions run 49337034309 completed successfully on commit `1192d2da3d88d2146a59401750decbb8c168c50d`, with JavaScript syntax checks passing and **72 tests passed, 0 failed**. Subsequent additions to the expanded audit coverage and tests are awaiting their own CI run; this result must not be treated as verification of later commits.
+
+No production migration, Render deployment, or live database change has been performed.
