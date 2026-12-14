@@ -233,6 +233,11 @@ For operations that change database state, the audit event is inserted in the sa
 
 The audit metadata remains allowlisted and bounded. It does not store message bodies, student feedback text, support transcripts, or edited field values. The super-admin audit screen now displays safe title/entity/field metadata where applicable.
 
-**Latest verification:** GitHub Actions run [49337296868](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49337296868) completed successfully on commit `4548a49c506aa69e10e0e05e2d2a40e1cc9d0a1c`. Repository JavaScript syntax checks passed and **76 tests passed, 0 failed**. The run also completed `npm ci` and reported zero dependency vulnerabilities.
+**Latest verification:** GitHub Actions run [49337481451](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49337481451) completed successfully on commit `4b226be960cba39e03ddeee9b63f31d14d1b003d`. Repository JavaScript syntax checks passed and **76 tests passed, 0 failed**. The run also completed `npm ci` and reported zero dependency vulnerabilities.
 
 No production migration, Render deployment, or live database change has been performed.
+
+
+### Support recipient consistency fix
+
+The student support flow now resolves its recipient list through the shared active-administrator resolver. This includes both environment bootstrap administrators and database-managed administrators; previously, a separate environment-only guard could incorrectly block support when only database-managed administrators were configured. The active list is fetched once and reused for delivery construction.
