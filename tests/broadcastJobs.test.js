@@ -31,7 +31,8 @@ test('broadcast cancellation atomically cancels pending recipients and commits',
   assert.equal(sql[0], 'BEGIN');
   assert.ok(sql[1].includes("status = 'cancelled'"));
   assert.ok(sql[2].includes("status = 'pending'"));
-  assert.equal(sql[3], 'COMMIT');
+  assert.ok(sql[3].includes('INSERT INTO admin_audit_logs'));
+  assert.equal(sql[4], 'COMMIT');
   assert.equal(fake.released, true);
 });
 
