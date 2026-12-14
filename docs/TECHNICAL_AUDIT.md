@@ -189,3 +189,12 @@ The earlier statements that broadcast cancellation remains outstanding are super
 - Admin menus are filtered by permission, and sensitive handler paths recheck permissions server-side. Support replies and content editing also recheck permission when the text is submitted.
 - Added migration `008_admin_roles` to constrain newly written role values to `admin`, `moderator`, or `viewer`; super-admin status can only come from the environment bootstrap list.
 - Role assignment/revocation UI and its audit events are deliberately not enabled yet. Provisioning non-bootstrap roles requires a controlled database operation until that workflow is implemented. No current bootstrap admin loses access.
+
+
+### Super-admin role management workflow
+
+- Added a super-admin-only Telegram panel to list database-managed administrators, grant/update `admin`, `moderator`, or `viewer` roles, and revoke database-managed access.
+- Grant/revoke operations and their audit events are committed in one transaction. A failed audit insert rolls back the permission change.
+- Environment bootstrap super-admin IDs cannot be downgraded or revoked through this panel.
+- Database-managed administrators are included in support notification routing. Role cache is invalidated immediately after grant/revoke and otherwise refreshes every 30 seconds.
+- The role-management panel does not expose credentials or store message contents in audit metadata.
