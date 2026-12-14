@@ -179,3 +179,13 @@ The earlier statements that broadcast cancellation remains outstanding are super
 - The event writer validates actor IDs, action names, target identifiers, and metadata. It deliberately rejects message bodies and arbitrary metadata keys to avoid storing student content or unnecessary personal data.
 - This first increment records broadcast creation and cancellation only. It is not yet a complete audit of every administrator action, and the table is not exposed as a user-facing history screen.
 - The migration is registered as version `007_admin_audit_logs`; it has not been run against production Neon.
+
+
+### Role-based administrator authorization (first increment)
+
+- Added a closed permission matrix for `super_admin`, `admin`, `moderator`, and `viewer`.
+- Environment-configured `ADMIN_TELEGRAM_IDS` remain immutable bootstrap super-admins, preserving current access.
+- Other administrators are resolved from the existing `admins` table. Unknown roles fail closed. Role lookups are cached for 30 seconds to avoid a database round trip on every Telegram update; revocation therefore takes effect within the cache window.
+- Admin menus are filtered by permission, and sensitive handler paths recheck permissions server-side. Support replies and content editing also recheck permission when the text is submitted.
+- Added migration `008_admin_roles` to constrain newly written role values to `admin`, `moderator`, or `viewer`; super-admin status can only come from the environment bootstrap list.
+- Role assignment/revocation UI and its audit events are deliberately not enabled yet. Provisioning non-bootstrap roles requires a controlled database operation until that workflow is implemented. No current bootstrap admin loses access.
