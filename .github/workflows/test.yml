@@ -26,5 +26,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Check JavaScript syntax
         run: find src tests -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Smoke-test bot module loading
+        run: node --input-type=module -e "await import('./src/bot/index.js')"
       - name: Run automated tests
         run: npm test
