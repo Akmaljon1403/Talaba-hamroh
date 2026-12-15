@@ -271,3 +271,9 @@ These changes are limited to the audit branch. No production deployment or datab
 **Verification:** GitHub Actions run [49464469243](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464469243) for commit `e1fdc379b577b27a031fb009e8475ae88f7039a3` completed successfully. JavaScript syntax checks passed; `npm test` reported **88 passed, 0 failed**.
 
 The correction is branch-only. It has not been run against production Neon.
+
+### Continuous dependency security check
+
+- Added an explicit `npm audit --omit=dev --audit-level=high` step to the single Node.js CI workflow.
+- The workflow now fails if production dependencies contain a high- or critical-severity advisory.
+- GitHub Actions run [49464588538](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464588538) on commit `7b19547bbff951fd467a275796d0a9e03aca54a0` completed successfully: dependency audit found **0 vulnerabilities**, syntax checks passed, and **88 tests passed with 0 failures**.
