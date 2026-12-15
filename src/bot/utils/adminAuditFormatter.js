@@ -54,11 +54,18 @@ export function formatAdminAuditEvents(events, maxLength = 3900) {
     included.push(entry);
   }
 
-  const omitted = entries.length - included.length;
+  let omitted = entries.length - included.length;
   let output = header + included.join('\n\n');
-  if (omitted > 0) {
+  while (omitted > 0) {
     const notice = `${included.length ? '\n\n' : ''}<i>Yana ${omitted} ta hodisa ko‘rsatilmagan. Yangiroq yozuvlar yuqorida.</i>`;
-    if (output.length + notice.length <= limit) output += notice;
+    if (output.length + notice.length <= limit) {
+      output += notice;
+      break;
+    }
+    if (!included.length) break;
+    included.pop();
+    omitted = entries.length - included.length;
+    output = header + included.join('\n\n');
   }
   return output;
 }
