@@ -4,6 +4,7 @@ import {
   escapeHtml,
   formatDepartmentCard,
   formatClinicalBaseCard,
+  formatTeacherCard,
   formatCalendarCard,
   formatBookCard,
   formatServiceCard,
@@ -188,4 +189,43 @@ test('formatBookCard stays within Telegram message limits for oversized catalog 
   });
   assert.ok(card.length < 4096);
   assert.match(card, /Kitob havolasi mavjud emas yoki ko‘rsatish uchun juda uzun/);
+});
+
+
+test('department and clinical-base cards bound long fields and list sizes', () => {
+  const department = formatDepartmentCard({
+    name: '&'.repeat(2000),
+    head_name: '<'.repeat(2000),
+    contact_phone: '"'.repeat(2000),
+    location_notes: '&'.repeat(2000),
+    subjects: Array.from({ length: 20 }, () => ({
+      name: '&'.repeat(2000), courses: '1'.repeat(100), semesters: '2'.repeat(100)
+    }))
+  });
+  assert.ok(department.length < 4096);
+  assert.match(department, /Yana 12 ta fan/);
+
+  const base = formatClinicalBaseCard({
+    name: '&'.repeat(2000),
+    department_name: '<'.repeat(2000),
+    head_name: '"'.repeat(2000),
+    contact_phone: '&'.repeat(2000),
+    address: '<'.repeat(2000),
+    rooms: Array.from({ length: 50 }, () => ({
+      room_number: '&'.repeat(1000), room_type: '<'.repeat(1000), capacity: 20
+    }))
+  });
+  assert.ok(base.length < 4096);
+  assert.match(base, /Yana 40 ta xona/);
+});
+
+test('teacher cards bound all administrator-managed text fields', () => {
+  const card = formatTeacherCard({
+    full_name: '&'.repeat(2000),
+    position: '<'.repeat(2000),
+    department_name: '"'.repeat(2000),
+    official_contact: '&'.repeat(2000),
+    source: '<'.repeat(2000)
+  });
+  assert.ok(card.length < 4096);
 });
