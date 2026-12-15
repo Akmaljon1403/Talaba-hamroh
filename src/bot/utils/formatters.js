@@ -84,7 +84,7 @@ export function formatClinicalBaseCard(base) {
 }
 
 export function formatCalendarCard(item) {
-  let text = `📅 <b>${escapeHtml(item.direction_name)} (${item.course}-kurs)</b>\n\n`;
+  let text = `📅 <b>${escapeHtmlLimited(item.direction_name, 150)} (${item.course}-kurs)</b>\n\n`;
   text += `🔹 Nazariy ta'lim: <b>${item.theory_weeks}</b> hafta\n`;
   text += `🔹 Attestatsiyalar: <b>${item.attestation_weeks}</b> hafta\n`;
   text += `🔹 Malakaviy amaliyot: <b>${item.internship_weeks}</b> hafta\n`;
