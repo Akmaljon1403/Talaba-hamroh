@@ -327,3 +327,12 @@ The correction is branch-only. It has not been run against production Neon.
 - Active-announcement audience filtering and input bounds are covered by dedicated tests.
 
 **Verification:** GitHub Actions run [49465996514](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465996514) for commit `b47500d361e1456a2885170e288298a1aacc63f5` completed successfully. It reported **103 passed, 0 failed**, JavaScript syntax checks passed, and **0 production dependency vulnerabilities**.
+
+### Search and directory message-size controls
+
+- Search results now bound escaped text for every category, limit visible results per category, and cap outbound book links so a multi-category response remains comfortably below Telegram's message-size limit.
+- Department, clinical-base, and teacher detail cards now bound dynamic fields and list sizes. Omitted subjects/rooms are explicitly counted instead of allowing oversized messages.
+- External HTTP(S) links are normalized and capped at 1,000 characters; new book records independently enforce the same upper bound.
+- Added pathological-input regression tests for department, clinical-base, and teacher cards.
+
+**Verification:** GitHub Actions run [49466370164](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49466370164) for commit `34d790b5d026155408320b694129ee80b598220f` completed successfully: **106 passed, 0 failed**, JavaScript syntax checks passed, and the production dependency audit found **0 vulnerabilities**.
