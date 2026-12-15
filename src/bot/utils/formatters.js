@@ -164,8 +164,10 @@ export function formatLibraryBookListItem(book, index) {
   const title = escapeHtmlLimited(String(book.title || 'Nomsiz kitob'), 120);
   const author = escapeHtmlLimited(String(book.author || 'FJSTI ARM'), 80);
   const safeUrl = getSafeHttpUrl(book.file_url);
-  const download = safeUrl && safeUrl.length <= 250
-    ? `<a href="${escapeHtml(safeUrl)}">Elektron nusxa</a>`
-    : 'Havola mavjud emas';
+  const download = !safeUrl
+    ? 'Havola mavjud emas yoki xavfsiz emas'
+    : safeUrl.length > 250
+      ? 'Havola juda uzun, administratorga murojaat qiling'
+      : `<a href="${escapeHtml(safeUrl)}">Elektron nusxa</a>`;
   return `${index + 1}. <b>${title}</b> (${author})\n   📥 ${download}\n\n`;
 }
