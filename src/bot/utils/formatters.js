@@ -12,6 +12,19 @@ export function escapeHtml(text) {
     .replace(/'/g, '&#039;');
 }
 
+function escapeHtmlLimited(value, maxOutputLength) {
+  const raw = String(value ?? '');
+  let output = '';
+  for (const character of raw) {
+    const escaped = escapeHtml(character);
+    if (output.length + escaped.length > maxOutputLength) {
+      return output + '…';
+    }
+    output += escaped;
+  }
+  return output;
+}
+
 export function formatDepartmentCard(dept) {
   let text = `🏛 <b>${escapeHtml(dept.name)}</b>\n`;
   text += `📚 Daraja: <i>${dept.level === 'magistratura' ? 'Magistratura' : 'Bakalavriat'}</i>\n`;
@@ -126,11 +139,18 @@ export function formatBookCard(book) {
 }
 
 export function formatServiceCard(service) {
-  let text = `📌 <b>${escapeHtml(service.title)}</b>\n\n` +
-    `${escapeHtml(service.content)}\n\n`;
+  const title = escapeHtmlLimited(service.title, 180);
+  const content = escapeHtmlLimited(service.content, 1900);
+  let text = `📌 <b>${title}</b>\n\n${content}\n\n`;
+  if (String(service.content ?? '').length > 1900) {
+    text += '<i>Matnning qolgan qismi hajm cheklovi sabab ko‘rsatilmagan.</i>\n';
+  }
   const safeUrl = getSafeHttpUrl(service.source_url);
   if (safeUrl) {
-    text += `🔗 <b>Rasmiy havola:</b> <a href="${escapeHtml(safeUrl)}">${escapeHtml(safeUrl)}</a>\n`;
+    const escapedUrl = escapeHtml(safeUrl);
+    if (escapedUrl.length <= 1000) {
+      text += `🔗 <b>Rasmiy havola:</b> <a href="${escapedUrl}">Havolani ochish</a>\n`;
+    }
   }
   const updatedAt = new Date(service.updated_at);
   const dateLabel = Number.isNaN(updatedAt.getTime()) ? 'Noma’lum' : updatedAt.toLocaleDateString('uz-UZ');
@@ -139,8 +159,8 @@ export function formatServiceCard(service) {
 }
 
 export function formatLibraryBookListItem(book, index) {
-  const title = escapeHtml(String(book.title || 'Nomsiz kitob').slice(0, 100));
-  const author = escapeHtml(String(book.author || 'FJSTI ARM').slice(0, 80));
+  const title = escapeHtmlLimited(String(book.title || 'Nomsiz kitob'), 180);
+  const author = escapeHtmlLimited(String(book.author || 'FJSTI ARM'), 120);
   const safeUrl = getSafeHttpUrl(book.file_url);
   const download = safeUrl
     ? `<a href="${escapeHtml(safeUrl)}">Elektron nusxa</a>`
