@@ -203,7 +203,7 @@ test('department and clinical-base cards bound long fields and list sizes', () =
     }))
   });
   assert.ok(department.length < 4096);
-  assert.match(department, /Yana 12 ta fan/);
+  assert.match(department, /va yana 12 ta fan/);
 
   const base = formatClinicalBaseCard({
     name: '&'.repeat(2000),
