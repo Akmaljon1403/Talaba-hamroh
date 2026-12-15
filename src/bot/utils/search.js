@@ -25,7 +25,8 @@ export function getSafeHttpUrl(value) {
     const url = new URL(value.trim());
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
     if (url.username || url.password) return null;
-    return url.href;
+    const normalized = url.href;
+    return normalized.length <= 1000 ? normalized : null;
   } catch {
     return null;
   }
