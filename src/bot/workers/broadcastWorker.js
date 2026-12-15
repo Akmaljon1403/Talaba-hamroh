@@ -7,6 +7,7 @@ import {
 } from '../../db/queries/broadcastJobs.js';
 import {
   getTelegramErrorCode,
+  getTelegramErrorMessage,
   isRetryableTelegramError,
   getBroadcastRetryDelay
 } from '../utils/telegramErrors.js';
@@ -76,7 +77,7 @@ export function startBroadcastWorker(api) {
           await api.sendMessage(recipient.user_id, message);
           await markBroadcastRecipientSent(recipient.id);
         } catch (error) {
-          const message = getErrorMessage(error);
+          const message = getTelegramErrorMessage(error);
           if (isRetryableTelegramError(error) && Number(recipient.attempts) < MAX_ATTEMPTS) {
             const backoff = getBroadcastRetryDelay(error, recipient.attempts);
             await markBroadcastRecipientRetry(recipient.id, {
