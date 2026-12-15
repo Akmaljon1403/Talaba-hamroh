@@ -117,7 +117,9 @@ GitHub Actions workflow'i branch push va main ga yo‘naltirilgan pull requestla
 1. Repository'ni yuklaydi.
 2. Node.js 20 muhitini sozlaydi.
 3. **npm ci** bilan lockfile'dagi bog‘liqliklarni o‘rnatadi.
-4. **npm test** orqali avtomatlashtirilgan testlarni bajaradi.
+4. **npm audit --omit=dev --audit-level=high** orqali production bog‘liqliklaridagi yuqori va kritik xavfsizlik zaifliklarini tekshiradi.
+5. JavaScript fayllarining sintaksisini tekshiradi.
+6. **npm test** orqali avtomatlashtirilgan testlarni bajaradi.
 
 Mahalliy tekshiruv uchun ham npm ci va npm test dan foydalaning.
 
