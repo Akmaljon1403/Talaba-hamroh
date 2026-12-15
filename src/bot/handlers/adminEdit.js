@@ -3,6 +3,7 @@ import { query, getPool } from '../../db/pool.js';
 import { insertAdminAuditEvent } from '../../db/queries/adminAudit.js';
 import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 import { canAdmin } from '../utils/adminPermissions.js';
+import { getSafeHttpUrl } from '../utils/search.js';
 
 const PAGE_SIZE = 8;
 
@@ -146,6 +147,12 @@ export function normalizeAdminEditValue(type, fieldKey, rawValue) {
   if (!value || value === '-') return null;
   const maxLength = fieldKey === 'content' || fieldKey === 'description' ? 3500 : 1800;
   if (value.length > maxLength) throw new Error('Matn juda uzun. Iltimos, qisqaroq qiymat kiriting.');
+
+  if (['file_url', 'source_url', 'map_link'].includes(fieldKey)) {
+    const safeUrl = getSafeHttpUrl(value);
+    if (!safeUrl) throw new Error('Havola faqat xavfsiz HTTP yoki HTTPS manzil bo‘lishi kerak.');
+    return safeUrl;
+  }
 
   if ((entity.numericFields || []).includes(fieldKey)) {
     if (!/^-?\d+$/.test(value)) throw new Error('Bu maydon uchun butun son kiriting.');
