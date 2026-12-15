@@ -1,3 +1,5 @@
+import { getSafeHttpUrl } from './search.js';
+
 // Telegram HTML message formatting utilities
 
 export function escapeHtml(text) {
@@ -113,7 +115,35 @@ export function formatBookCard(book) {
   if (book.course) {
     text += `🎓 <b>Kurs:</b> ${book.course}-kurs\n`;
   }
-  text += `\n📥 <a href="${escapeHtml(book.file_url)}">Kitobni o'qish / yuklab olish</a>\n`;
+  const safeUrl = getSafeHttpUrl(book.file_url);
+  if (safeUrl) {
+    text += `\n📥 <a href="${escapeHtml(safeUrl)}">Kitobni o'qish / yuklab olish</a>\n`;
+  } else {
+    text += '\n⚠️ Kitob havolasi hozircha mavjud emas yoki xavfsiz emas.\n';
+  }
   text += `\n🔗 <i>Manba: ${escapeHtml(book.source || 'FJSTI ARM')}</i>`;
   return text;
+}
+
+export function formatServiceCard(service) {
+  let text = `📌 <b>${escapeHtml(service.title)}</b>\n\n` +
+    `${escapeHtml(service.content)}\n\n`;
+  const safeUrl = getSafeHttpUrl(service.source_url);
+  if (safeUrl) {
+    text += `🔗 <b>Rasmiy havola:</b> <a href="${escapeHtml(safeUrl)}">${escapeHtml(safeUrl)}</a>\n`;
+  }
+  const updatedAt = new Date(service.updated_at);
+  const dateLabel = Number.isNaN(updatedAt.getTime()) ? 'Noma’lum' : updatedAt.toLocaleDateString('uz-UZ');
+  text += `🕒 <i>Oxirgi yangilanish: ${escapeHtml(dateLabel)}</i>`;
+  return text;
+}
+
+export function formatLibraryBookListItem(book, index) {
+  const title = escapeHtml(book.title);
+  const author = escapeHtml(book.author || 'FJSTI ARM');
+  const safeUrl = getSafeHttpUrl(book.file_url);
+  const download = safeUrl
+    ? `<a href="${escapeHtml(safeUrl)}">Elektron nusxa</a>`
+    : 'Havola mavjud emas';
+  return `${index + 1}. <b>${title}</b> (${author})\n   📥 ${download}\n\n`;
 }
