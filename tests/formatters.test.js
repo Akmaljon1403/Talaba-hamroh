@@ -5,7 +5,9 @@ import {
   formatDepartmentCard,
   formatClinicalBaseCard,
   formatCalendarCard,
-  formatBookCard
+  formatBookCard,
+  formatServiceCard,
+  formatLibraryBookListItem
 } from '../src/bot/utils/formatters.js';
 
 test('escapeHtml prevents XSS injection', () => {
@@ -82,4 +84,51 @@ test('formatBookCard renders author and clickable link', () => {
   assert.ok(card.includes('Odam anatomiyasi'));
   assert.ok(card.includes('B.X. Xamidov'));
   assert.ok(card.includes('https://library.fjsti.uz/book/anatomiya'));
+});
+
+
+test('formatBookCard omits unsafe stored URLs and escapes dynamic text', () => {
+  const card = formatBookCard({
+    title: '<script>book</script>',
+    author: 'A & B',
+    file_url: 'javascript:alert(1)'
+  });
+  assert.match(card, /&lt;script&gt;book&lt;\/script&gt;/);
+  assert.match(card, /A &amp; B/);
+  assert.doesNotMatch(card, /href="javascript:/);
+  assert.match(card, /havolasi hozircha mavjud emas/);
+});
+
+test('formatServiceCard escapes admin-managed content and rejects unsafe source URLs', () => {
+  const card = formatServiceCard({
+    title: '<b>HEMIS</b>',
+    content: 'Yo‘riqnoma <img src=x onerror=alert(1)>',
+    source_url: 'data:text/html,unsafe',
+    updated_at: '2026-12-15T00:00:00.000Z'
+  });
+  assert.match(card, /&lt;b&gt;HEMIS&lt;\/b&gt;/);
+  assert.match(card, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(card, /href="data:/);
+});
+
+test('formatServiceCard allows safe HTTP(S) source URLs with escaped attributes', () => {
+  const card = formatServiceCard({
+    title: 'HEMIS',
+    content: 'Rasmiy yo‘riqnoma',
+    source_url: 'https://example.org/path?a=1&b=2',
+    updated_at: '2026-12-15T00:00:00.000Z'
+  });
+  assert.match(card, /href="https:\/\/example\.org\/path\?a=1&amp;b=2"/);
+});
+
+test('formatLibraryBookListItem escapes title and author and omits unsafe links', () => {
+  const item = formatLibraryBookListItem({
+    title: '<b>Unsafe title</b>',
+    author: '<i>Unknown</i>',
+    file_url: 'https://user:pass@example.org/file.pdf'
+  }, 0);
+  assert.match(item, /&lt;b&gt;Unsafe title&lt;\/b&gt;/);
+  assert.match(item, /&lt;i&gt;Unknown&lt;\/i&gt;/);
+  assert.doesNotMatch(item, /href=/);
+  assert.match(item, /Havola mavjud emas/);
 });
