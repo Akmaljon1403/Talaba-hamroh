@@ -345,3 +345,9 @@ The correction is branch-only. It has not been run against production Neon.
 - No Render deployment, Telegram webhook update, or production Neon migration has been performed.
 
 **Release is not yet authorized or production-ready.** Before merge/deploy, the owner/operator must verify Neon backup/PITR settings and a tested restore, inventory existing production reference data for the legacy seed safeguard, rehearse migrations against a staging copy, and agree on monitoring and rollback. The audit branch deliberately does not perform these provider-level or destructive steps.
+
+### Production release runbook
+
+- Added `docs/RELEASE_RUNBOOK.md` with mandatory Neon backup/PITR and restore verification, production data inventory, staging migration rehearsal, queue preflight, staging functional checks, production rollout, monitoring, and rollback/fix-forward guidance.
+- The runbook explicitly notes that application startup runs migrations before the webhook becomes ready and that both durable workers resume eligible queued work. This makes pending broadcasts and support outbox deliveries part of the required deployment preflight.
+- The runbook is a checklist only; no provider-level configuration or production data was inspected or changed.
