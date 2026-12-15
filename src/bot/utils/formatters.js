@@ -43,7 +43,7 @@ export function formatDepartmentCard(dept) {
     dept.subjects.slice(0, 8).forEach((s, idx) => {
       text += `${idx + 1}. ${escapeHtmlLimited(s.name, 120)} (<i>${escapeHtmlLimited(s.courses, 20)}-kurs, ${escapeHtmlLimited(s.semesters, 20)}-semestr</i>)\n`;
     });
-    if (dept.subjects.length > 15) {
+    if (dept.subjects.length > 8) {
       text += `<i>...va yana ${dept.subjects.length - 8} ta fan.</i>\n`;
     }
   }
@@ -74,6 +74,9 @@ export function formatClinicalBaseCard(base) {
     base.rooms.slice(0, 10).forEach((r, idx) => {
       text += `• Xona <b>${escapeHtmlLimited(r.room_number, 30)}</b> — ${escapeHtmlLimited(r.room_type, 60)} (${r.capacity} o'rin)\n`;
     });
+    if (base.rooms.length > 10) {
+      text += `<i>Yana ${base.rooms.length - 10} ta xona mavjud.</i>\n`;
+    }
   }
 
   text += `\n🔗 <i>Manba: FJSTI O'quv auditoriyalar fondi rasmiy hujjati</i>`;
