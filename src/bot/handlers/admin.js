@@ -12,6 +12,7 @@ import { escapeHtml } from '../utils/formatters.js';
 import { canAdmin } from '../utils/adminPermissions.js';
 import { listManagedAdmins, grantAdminRole, revokeAdminRole } from '../../db/queries/admins.js';
 import { getRecentAdminAuditEvents } from '../../db/queries/adminAudit.js';
+import { formatAdminAuditEvents } from '../utils/adminAuditFormatter.js';
 
 export async function handleAdminPanel(ctx) {
   if (ctx.from?.id && ctx.isAdmin) {
@@ -263,37 +264,16 @@ export async function handleAdminManage(ctx) {
 }
 
 export async function handleAdminAuditLog(ctx) {
-  if (!canAdmin(ctx, 'admin.manage')) { await ctx.answerCallbackQuery('Faqat super-admin audit jurnalini ko‘ra oladi.', { show_alert: true }); return; }
-  const events = await getRecentAdminAuditEvents(20);
-  const labels = {
-    'broadcast.created': 'E’lon yaratildi',
-    'broadcast.cancelled': 'E’lon bekor qilindi',
-    'admin.role_granted': 'Administrator vakolati berildi / yangilandi',
-    'admin.role_revoked': 'Administrator vakolati bekor qilindi',
-    'feedback.reviewed': 'Talaba fikri ko‘rib chiqildi',
-    'unanswered.resolved': 'Javobsiz so‘rov hal qilindi',
-    'content.record_updated': 'Ma’lumot yozuvi tahrirlandi',
-    'content.book_added': 'Elektron kitob qo‘shildi',
-    'content.teacher_added': 'O‘qituvchi qo‘shildi',
-    'support.reply_sent': 'Yordam suhbatiga javob yuborildi',
-    'support.conversation_closed': 'Yordam suhbati yopildi'
-  };
-  let text = '📜 <b>Administratorlar audit jurnali</b>\n\n';
-  if (!events.length) text += 'Hozircha qayd etilgan amallar yo‘q.';
-  else {
-    text += events.map(event => {
-      const date = new Date(event.created_at).toLocaleString('uz-UZ');
-      const target = event.target_id ? `\n   Nishon: <code>${escapeHtml(event.target_id)}</code>` : '';
-      const role = event.metadata?.role ? `\n   Rol: <b>${escapeHtml(event.metadata.role)}</b>` : '';
-      const recipients = Number.isFinite(Number(event.metadata?.recipient_count)) ? `\n   Qabul qiluvchilar: ${Number(event.metadata.recipient_count)}` : '';
-      const title = event.metadata?.title ? `\n   Nomi: ${escapeHtml(event.metadata.title)}` : '';
-      const entity = event.metadata?.entity ? `\n   Tur: ${escapeHtml(event.metadata.entity)}` : '';
-      const field = event.metadata?.field ? `\n   Maydon: ${escapeHtml(event.metadata.field)}` : '';
-      return `• <b>${escapeHtml(labels[event.action] || event.action)}</b>\n   Bajaruvchi: <code>${event.actor_telegram_id}</code>${target}${role}${recipients}${title}${entity}${field}\n   <i>${date}</i>`;
-    }).join('\n\n');
+  if (!canAdmin(ctx, 'admin.manage')) {
+    await ctx.answerCallbackQuery('Faqat super-admin audit jurnalini ko‘ra oladi.', { show_alert: true });
+    return;
   }
-  const kb = new InlineKeyboard().text('⬅️ Administratorlar', 'admin_manage').text('⚙️ Admin paneli', 'admin_panel');
-  await ctx.editMessageText(text.slice(0, 3900), { parse_mode: 'HTML', reply_markup: kb });
+  const events = await getRecentAdminAuditEvents(20);
+  const text = formatAdminAuditEvents(events);
+  const kb = new InlineKeyboard()
+    .text('⬅️ Administratorlar', 'admin_manage')
+    .text('⚙️ Admin paneli', 'admin_panel');
+  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
   await ctx.answerCallbackQuery();
 }
 
