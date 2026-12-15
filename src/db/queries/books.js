@@ -26,6 +26,23 @@ export async function getBooksByCourse(course) {
 }
 
 export async function addBook({ title, author, subjectName, course, fileUrl, source, addedBy }, poolOverride = null) {
+  const normalizedTitle = String(title || '').trim();
+  if (!normalizedTitle) throw new Error('Kitob nomi bo‘sh bo‘lishi mumkin emas.');
+  if (typeof fileUrl !== 'string' || !fileUrl.trim()) throw new Error('Kitob uchun havola kiritilishi shart.');
+  let safeFileUrl;
+  try {
+    const parsedUrl = new URL(fileUrl.trim());
+    if (!['https:', 'http:'].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
+      throw new Error('unsafe');
+    }
+    safeFileUrl = parsedUrl.href;
+  } catch {
+    throw new Error('Kitob havolasi xavfsiz HTTP yoki HTTPS manzili bo‘lishi kerak.');
+  }
+  const normalizedCourse = course === null || course === undefined || course === '' ? null : Number(course);
+  if (normalizedCourse !== null && (!Number.isInteger(normalizedCourse) || normalizedCourse < 1 || normalizedCourse > 6)) {
+    throw new Error('Kitob kursi 1 dan 6 gacha bo‘lishi kerak.');
+  }
   const client = await (poolOverride || getPool()).connect();
   try {
     await client.query('BEGIN');
@@ -33,8 +50,8 @@ export async function addBook({ title, author, subjectName, course, fileUrl, sou
       `INSERT INTO books (title, author, subject_name, course, file_url, source, added_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [title.trim(), author ? author.trim() : null, subjectName ? subjectName.trim() : null,
-        course ? Number(course) : null, fileUrl.trim(), source || 'Rasmiy ARM (library.fjsti.uz)', addedBy || null]
+      [normalizedTitle, author ? author.trim() : null, subjectName ? subjectName.trim() : null,
+        normalizedCourse, safeFileUrl, source || 'Rasmiy ARM (library.fjsti.uz)', addedBy || null]
     );
     const book = res.rows[0];
     await insertAdminAuditEvent(client, {
