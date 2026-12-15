@@ -140,9 +140,11 @@ export function formatBookCard(book) {
 
 export function formatServiceCard(service) {
   const title = escapeHtmlLimited(service.title, 180);
-  const content = escapeHtmlLimited(service.content, 1900);
+  const rawContent = String(service.content ?? '');
+  const content = escapeHtmlLimited(rawContent, 1900);
+  const contentWasTruncated = escapeHtml(rawContent).length > 1900;
   let text = `📌 <b>${title}</b>\n\n${content}\n\n`;
-  if (String(service.content ?? '').length > 1900) {
+  if (contentWasTruncated) {
     text += '<i>Matnning qolgan qismi hajm cheklovi sabab ko‘rsatilmagan.</i>\n';
   }
   const safeUrl = getSafeHttpUrl(service.source_url);
