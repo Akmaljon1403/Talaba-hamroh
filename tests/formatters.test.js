@@ -176,3 +176,16 @@ test('formatLibraryBookListItem explains when a safe URL exceeds display limits'
   assert.match(item, /Havola juda uzun/);
   assert.doesNotMatch(item, /href=/);
 });
+
+
+test('formatBookCard stays within Telegram message limits for oversized catalog data', () => {
+  const card = formatBookCard({
+    title: '&'.repeat(1800),
+    author: '<'.repeat(1800),
+    subject_name: '"'.repeat(1800),
+    file_url: 'https://example.org/' + 'x'.repeat(1500),
+    source: '&'.repeat(1800)
+  });
+  assert.ok(card.length < 4096);
+  assert.match(card, /Kitob havolasi mavjud emas yoki ko‘rsatish uchun juda uzun/);
+});
