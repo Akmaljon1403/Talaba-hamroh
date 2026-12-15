@@ -7,7 +7,7 @@ import { searchBooks } from '../../db/queries/books.js';
 import { searchLocations } from '../../db/queries/locations.js';
 import { logSearch, recordSectionClick } from '../../db/queries/stats.js';
 import { logUnansweredQuestion } from '../../db/queries/unanswered.js';
-import { escapeHtml } from '../utils/formatters.js';
+import { escapeHtmlLimited } from '../utils/formatters.js';
 import { collectSearchResults, getSafeHttpUrl } from '../utils/search.js';
 
 export async function handleSearchPrompt(ctx) {
@@ -77,7 +77,7 @@ export async function executeSearch(ctx, rawQuery) {
       });
     }
 
-    const notFoundText = `🔍 «<b>${escapeHtml(queryStr)}</b>» bo‘yicha natija topilmadi.\n\n` +
+    const notFoundText = `🔍 «<b>${escapeHtmlLimited(queryStr, 150)}</b>» bo‘yicha natija topilmadi.\n\n` +
       `💡 <b>Maslahatlar:</b>\n` +
       `• So‘zning imlosini tekshirib ko‘ring yoki qisqartirib yozing (masalan, to‘liq so‘z o‘rniga uning asosini);\n` +
       `• Dars jadvali va baholar uchun to‘g‘ridan-to‘g‘ri <a href="https://hemis.fjsti.uz">HEMIS tizimi</a>ga kiring;\n` +
@@ -95,22 +95,22 @@ export async function executeSearch(ctx, rawQuery) {
   let text = failureCount > 0
     ? '⚠️ Qidiruvning ayrim bo‘limlari vaqtincha ishlamayapti. Quyidagi natijalar to‘liq bo‘lmasligi mumkin.\n\n'
     : '';
-  text += `🔍 «<b>${escapeHtml(queryStr)}</b>» bo‘yicha topilgan natijalar (${totalResults} ta):\n\n`;
+  text += `🔍 «<b>${escapeHtmlLimited(queryStr, 150)}</b>» bo‘yicha topilgan natijalar (${totalResults} ta):\n\n`;
   const kb = new InlineKeyboard();
 
   if (subjects.length > 0) {
     text += `📖 <b>Fanlar (${subjects.length} ta):</b>\n`;
-    subjects.slice(0, 4).forEach((s) => {
-      text += `• <b>${escapeHtml(s.name)}</b> (${escapeHtml(s.courses)}-kurs)\n   🏛 Kafedra: <i>${escapeHtml(s.department_name)}</i>\n`;
+    subjects.slice(0, 3).forEach((s) => {
+      text += `• <b>${escapeHtmlLimited(s.name, 120)}</b> (${escapeHtmlLimited(s.courses, 20)}-kurs)\n   🏛 Kafedra: <i>${escapeHtmlLimited(s.department_name, 100)}</i>\n`;
     });
     text += '\n';
   }
 
   if (depts.length > 0) {
     text += `🏛 <b>Kafedralar (${depts.length} ta):</b>\n`;
-    depts.slice(0, 3).forEach((d) => {
-      text += `• <b>${escapeHtml(d.name)}</b>\n`;
-      if (d.head_name) text += `   👤 Mudir: ${escapeHtml(d.head_name)} (${escapeHtml(d.contact_phone || 'aloqa mavjud')})\n`;
+    depts.slice(0, 2).forEach((d) => {
+      text += `• <b>${escapeHtmlLimited(d.name, 120)}</b>\n`;
+      if (d.head_name) text += `   👤 Mudir: ${escapeHtmlLimited(d.head_name, 100)} (${escapeHtmlLimited(d.contact_phone || 'aloqa mavjud', 80)})\n`;
       kb.text(`🏛 ${String(d.name).substring(0, 30)}...`, `dept_detail:${d.id}`).row();
     });
     text += '\n';
@@ -118,8 +118,8 @@ export async function executeSearch(ctx, rawQuery) {
 
   if (bases.length > 0) {
     text += `🏥 <b>Tibbiyot muassasalari / Klinik bazalar (${bases.length} ta):</b>\n`;
-    bases.slice(0, 3).forEach((b) => {
-      text += `• <b>${escapeHtml(b.name)}</b> (${escapeHtml(b.total_rooms)} xona, ${escapeHtml(b.total_capacity)} o'rin)\n`;
+    bases.slice(0, 2).forEach((b) => {
+      text += `• <b>${escapeHtmlLimited(b.name, 120)}</b> (${escapeHtmlLimited(b.total_rooms, 20)} xona, ${escapeHtmlLimited(b.total_capacity, 20)} o'rin)\n`;
       kb.text(`🏥 ${String(b.name).substring(0, 30)}...`, `base_detail:${b.id}`).row();
     });
     text += '\n';
@@ -127,29 +127,29 @@ export async function executeSearch(ctx, rawQuery) {
 
   if (rooms.length > 0) {
     text += `🚪 <b>Auditoriyalar (${rooms.length} ta):</b>\n`;
-    rooms.slice(0, 4).forEach((r) => {
-      text += `• Xona <b>${escapeHtml(r.room_number)}</b> — ${escapeHtml(r.base_name)} (${escapeHtml(r.room_type)}, ${escapeHtml(r.capacity)} o'rin)\n`;
+    rooms.slice(0, 2).forEach((r) => {
+      text += `• Xona <b>${escapeHtmlLimited(r.room_number, 30)}</b> — ${escapeHtmlLimited(r.base_name, 100)} (${escapeHtmlLimited(r.room_type, 60)}, ${escapeHtmlLimited(r.capacity, 20)} o'rin)\n`;
     });
     text += '\n';
   }
 
   if (teachers.length > 0) {
     text += `👨‍🏫 <b>O‘qituvchilar / Mudirlar (${teachers.length} ta):</b>\n`;
-    teachers.slice(0, 3).forEach((t) => {
-      text += `• <b>${escapeHtml(t.full_name)}</b> — ${escapeHtml(t.position || "O'qituvchi")}\n`;
-      if (t.department_name) text += `   🏛 ${escapeHtml(t.department_name)}\n`;
-      if (t.official_contact) text += `   📞 ${escapeHtml(t.official_contact)}\n`;
+    teachers.slice(0, 2).forEach((t) => {
+      text += `• <b>${escapeHtmlLimited(t.full_name, 120)}</b> — ${escapeHtmlLimited(t.position || "O'qituvchi", 80)}\n`;
+      if (t.department_name) text += `   🏛 ${escapeHtmlLimited(t.department_name, 100)}\n`;
+      if (t.official_contact) text += `   📞 ${escapeHtmlLimited(t.official_contact, 80)}\n`;
     });
     text += '\n';
   }
 
   if (books.length > 0) {
     text += `📚 <b>Elektron kitoblar (${books.length} ta):</b>\n`;
-    books.slice(0, 3).forEach((b) => {
+    books.slice(0, 2).forEach((b) => {
       const safeUrl = getSafeHttpUrl(b.file_url);
-      text += `• <b>${escapeHtml(b.title)}</b> (${escapeHtml(b.author || 'FJSTI ARM')})\n`;
-      text += safeUrl
-        ? `   📥 <a href="${escapeHtml(safeUrl)}">Kitob havolasi</a>\n`
+      text += `• <b>${escapeHtmlLimited(b.title, 120)}</b> (${escapeHtmlLimited(b.author || 'FJSTI ARM', 80)})\n`;
+      text += safeUrl && safeUrl.length <= 300
+        ? `   📥 <a href="${escapeHtmlLimited(safeUrl, 300)}">Kitob havolasi</a>\n`
         : '   ⚠️ Havola mavjud emas yoki xavfsiz URL emas.\n';
     });
     text += '\n';
