@@ -132,3 +132,15 @@ test('formatLibraryBookListItem escapes title and author and omits unsafe links'
   assert.doesNotMatch(item, /href=/);
   assert.match(item, /Havola mavjud emas/);
 });
+
+
+test('formatLibraryBookListItem bounds unusually long catalog fields', () => {
+  const item = formatLibraryBookListItem({
+    title: 'T'.repeat(1000),
+    author: 'A'.repeat(1000),
+    file_url: 'https://example.org/book.pdf'
+  }, 0);
+  assert.ok(item.length < 400);
+  assert.ok(item.includes('T'.repeat(100)));
+  assert.ok(item.includes('A'.repeat(80)));
+});
