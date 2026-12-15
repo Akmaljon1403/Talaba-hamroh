@@ -248,8 +248,18 @@ export async function handleAdminManage(ctx) {
   if (ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin');
   const admins = await listManagedAdmins();
   let text = '🛡 <b>Administratorlarni boshqarish</b>\n\n';
-  if (!admins.length) text += 'Hozircha bazada alohida rolga ega administratorlar yo‘q.\n';
-  else text += admins.map(item => `• <code>${item.telegram_id}</code> — ${escapeHtml(item.full_name || 'Ism ko‘rsatilmagan')} (${item.role})`).join('\n') + '\n\n';
+  if (!admins.length) {
+    text += 'Hozircha bazada alohida rolga ega administratorlar yo‘q.\n';
+  } else {
+    const visibleAdmins = admins.slice(0, 15);
+    text += visibleAdmins.map(item =>
+      `• <code>${item.telegram_id}</code> — ${escapeHtmlLimited(item.full_name || 'Ism ko‘rsatilmagan', 70)} (${escapeHtml(item.role)})`
+    ).join('\n') + '\n';
+    if (admins.length > visibleAdmins.length) {
+      text += `... va yana ${admins.length - visibleAdmins.length} ta administrator.\n`;
+    }
+    text += '\n';
+  }
   text += 'Bootstrap super-adminlar ADMIN_TELEGRAM_IDS orqali boshqariladi va bu ro‘yxatdan o‘chirilmaydi.';
   const kb = new InlineKeyboard().text('➕ Administrator qo‘shish / rol berish', 'admin_role_add').row()
     .text('➖ Administrator vakolatini bekor qilish', 'admin_role_remove').row()
