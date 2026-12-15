@@ -336,3 +336,12 @@ The correction is branch-only. It has not been run against production Neon.
 - Added pathological-input regression tests for department, clinical-base, and teacher cards.
 
 **Verification:** GitHub Actions run [49466370164](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49466370164) for commit `34d790b5d026155408320b694129ee80b598220f` completed successfully: **106 passed, 0 failed**, JavaScript syntax checks passed, and the production dependency audit found **0 vulnerabilities**.
+
+### Release-candidate checkpoint
+
+- Current branch: `chore/professional-audit`; `main` remains unchanged.
+- Latest verified code commit: `594ceaa97311f5227cfc1bcce062d666a5af9379`.
+- Latest CI run: [49466481887](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49466481887) — **106 tests passed, 0 failed**, all JavaScript syntax checks passed, and **0 production dependency vulnerabilities**.
+- No Render deployment, Telegram webhook update, or production Neon migration has been performed.
+
+**Release is not yet authorized or production-ready.** Before merge/deploy, the owner/operator must verify Neon backup/PITR settings and a tested restore, inventory existing production reference data for the legacy seed safeguard, rehearse migrations against a staging copy, and agree on monitoring and rollback. The audit branch deliberately does not perform these provider-level or destructive steps.
