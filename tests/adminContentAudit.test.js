@@ -41,3 +41,16 @@ test('teacher creation rolls back if audit insertion fails', async () => {
   assert.equal(fake.calls.at(-1).statement, 'ROLLBACK');
   assert.equal(fake.released, true);
 });
+
+
+test('book creation rejects unsafe URLs and invalid courses before opening a transaction', async () => {
+  const fake = fakePool();
+  await assert.rejects(() => addBook({
+    title: 'Unsafe book', fileUrl: 'javascript:alert(1)', addedBy: 123456789
+  }, fake.pool), /xavfsiz HTTP yoki HTTPS/);
+  await assert.rejects(() => addBook({
+    title: 'Invalid course', fileUrl: 'https://example.org/book.pdf', course: 7, addedBy: 123456789
+  }, fake.pool), /1 dan 6 gacha/);
+  assert.equal(fake.calls.length, 0);
+  assert.equal(fake.released, false);
+});
