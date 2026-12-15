@@ -30,7 +30,7 @@ export async function getBooksByCoursePage(course, requestedPage = 1, poolOverri
   if (!Number.isInteger(safeCourse) || safeCourse < 1 || safeCourse > 6) {
     throw new Error('Kitob kursi 1 dan 6 gacha bo‘lishi kerak.');
   }
-  const pageSize = 8;
+  const pageSize = 6;
   const db = poolOverride || { query };
   const countResult = await db.query(
     'SELECT COUNT(*)::int AS total FROM books WHERE course = $1',
