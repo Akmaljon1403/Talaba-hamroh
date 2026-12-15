@@ -27,14 +27,14 @@ The most important improvement areas are durable user workflows, reliable outbou
 7. **Search failures can look like empty results.** The search handler catches each database search failure and substitutes an empty array. A database outage can therefore be presented as “no results” rather than a service error. Track failed search branches, distinguish “no match” from “search unavailable”, and log a correlation identifier.
 8. **Fire-and-forget persistence calls.** Search analytics and some section analytics are started without awaiting completion. This may be acceptable for best-effort telemetry, but it should be explicit, monitored, and isolated from user-visible success claims.
 9. **Announcement audience field is not yet proven to be enforced.** The schema stores `target_audience`; the query layer should be checked to ensure audience filtering is applied consistently before announcements are shown or broadcast.
-10. **Broadcast reliability.** The synchronous request-flow sender has been replaced by a PostgreSQL-backed queue with per-recipient status, retry/backoff, restart recovery, rate limiting, and a single-worker advisory lock. Remaining enhancements include job cancellation, progress alerts, and long-term operational metrics.
+10. **Broadcast reliability.** The synchronous request-flow sender has been replaced by a PostgreSQL-backed queue with per-recipient status, retry/backoff, restart recovery, rate limiting, and a single-worker advisory lock. Job cancellation has since been implemented on the audit branch; progress alerts and long-term operational metrics remain future enhancements.
 11. **Seed initialization can skip partially populated reference data.** The seed routine marks the initial seed complete if any selected reference table contains data. A partially populated database can therefore be treated as fully initialized. Replace the global existence heuristic with explicit seed versions and idempotent per-record/per-table insertion that does not overwrite administrator edits.
 12. **Admin configuration silently drops malformed IDs.** `ADMIN_TELEGRAM_IDS` is parsed with `Number` and invalid values are filtered out. Validate the entire value at startup and fail clearly on malformed or duplicate IDs. Keep the environment-configured bootstrap administrator until a role migration is designed and tested.
 
 ### P2 — Maintainability, security hardening, and operations
 
 13. **Authorization model is incomplete.** An `admins` table has a `role` field, but the reviewed middleware derives `ctx.isAdmin` from environment IDs. Define explicit permissions and enforce them inside every sensitive handler/service, not only in menu visibility. Bootstrap a super-admin securely and migrate existing admins without locking anyone out.
-14. **URL validation should be scheme-aware.** HTML escaping alone does not make a URL safe. Validate stored file/source URLs against allowed schemes (normally HTTPS, and HTTP only where explicitly required) before placing them in Telegram HTML links.
+14. **URL validation should be scheme-aware.** Initial finding: HTML escaping alone does not make a URL safe. This has since been remediated on the audit branch by validating HTTP(S) URLs, rejecting embedded credentials, and escaping all dynamic Telegram HTML content in the affected book/service views.
 15. **Documentation is stale.** README describes a Render Background Worker/long polling deployment and Node 18+, while `render.yaml` defines a Render Web Service and `src/index.js` uses webhook mode when `PORT` is present; `package.json` requires Node >=20. Update docs to match the actual supported deployment and setup.
 16. **CI workflows overlap.** Two GitHub Actions workflows run the same test command on similar events; one uses `npm install`, the other `npm ci`. Consolidate into a deterministic pipeline using the lockfile, supported Node versions, tests, and later lint/security checks.
 17. **Test coverage is narrow relative to application scope.** Existing tests cover webhook behavior, input sanitization, normalization/formatting, and admin edit validation. Add tests for authorization boundaries, search database failures, migration idempotency/concurrency, support message persistence/delivery, broadcast retry/resume, and seed behavior.
@@ -88,7 +88,7 @@ The following hardening changes have been implemented on the audit branch:
 
 **Verification:** GitHub Actions run for commit `b1e11238e5e3b2c3bd07daecda39e7d15d11c105` completed successfully. This verifies the repository's automated test suite on that commit; it does not replace production database or Render verification.
 
-Remaining high-priority work includes broadcast cancellation and operational monitoring, and a production data inventory for safe legacy seed repair.
+Broadcast cancellation, expanded audit coverage, and URL/HTML hardening have since been implemented on the audit branch. Remaining release blockers are production backup/restore verification, legacy data inventory, staging rehearsal, and operational monitoring.
 
 
 ### Additional database hardening completed
@@ -177,7 +177,7 @@ The earlier statements that broadcast cancellation remains outstanding are super
 - Added versioned migration `007_admin_audit_logs` for an append-only event table with actor, action, target, allowlisted metadata, and time indexes.
 - Broadcast creation and cancellation write their audit event in the same PostgreSQL transaction as the business operation. If the audit insert fails, the broadcast operation rolls back instead of silently proceeding without a record.
 - The event writer validates actor IDs, action names, target identifiers, and metadata. It deliberately rejects message bodies and arbitrary metadata keys to avoid storing student content or unnecessary personal data.
-- This first increment records broadcast creation and cancellation only. It is not yet a complete audit of every administrator action, and the table is not exposed as a user-facing history screen.
+- Audit coverage has since expanded to administrator role changes, content edits and additions, feedback review, unanswered-query resolution, support replies, and conversation closure. A super-admin-only audit history screen is available on this branch; see the later audit coverage and UI sections.
 - The migration is registered as version `007_admin_audit_logs`; it has not been run against production Neon.
 
 
@@ -261,3 +261,13 @@ No production deployment or database migration was performed.
 **Verification:** GitHub Actions run [49464349117](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464349117) for commit `9b808540da2dc8363aeb1c5c60ba3c0f37eadeab` completed successfully. JavaScript syntax checks passed; `npm test` reported **86 passed, 0 failed**.
 
 These changes are limited to the audit branch. No production deployment or database migration was performed.
+
+### Fresh-install administrator seed correction
+
+- Removed the legacy seed step that copied environment bootstrap super-admin IDs into the database using the unsupported `superadmin` role value.
+- Bootstrap super-admins are now resolved exclusively from `ADMIN_TELEGRAM_IDS`; they are not duplicated into the database-managed `admins` table. This preserves the trust boundary and avoids violating migration `008_admin_roles` on a fresh installation.
+- Added a regression guard so the seed script cannot silently reintroduce this invalid role write.
+
+**Verification:** GitHub Actions run [49464469243](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464469243) for commit `e1fdc379b577b27a031fb009e8475ae88f7039a3` completed successfully. JavaScript syntax checks passed; `npm test` reported **88 passed, 0 failed**.
+
+The correction is branch-only. It has not been run against production Neon.
