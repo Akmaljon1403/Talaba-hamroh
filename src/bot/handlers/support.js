@@ -24,6 +24,17 @@ export function escapeSupportHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
+export function escapeSupportHtmlLimited(value, maxOutputLength = 450) {
+  const raw = String(value ?? '');
+  let output = '';
+  for (const character of raw) {
+    const escaped = escapeSupportHtml(character);
+    if (output.length + escaped.length > maxOutputLength) return output + '…';
+    output += escaped;
+  }
+  return output;
+}
+
 export function sanitizeSupportMessage(rawValue, maxLength = SUPPORT_MAX_LENGTH) {
   if (typeof rawValue !== 'string') {
     throw new Error('Faqat matnli xabar yuboring.');
@@ -106,13 +117,13 @@ function buildStudentProfile(conversation, details = {}) {
   const username = conversation.username ? '@' + conversation.username : 'username ko‘rsatilmagan';
   const lines = [
     '👤 <b>Talaba ma’lumotlari</b>',
-    `Ism: ${escapeSupportHtml(name)}`,
-    `Username: ${escapeSupportHtml(username)}`,
+    `Ism: ${escapeSupportHtmlLimited(name, 100)}`,
+    `Username: ${escapeSupportHtmlLimited(username, 80)}`,
     `Telegram ID: <code>${conversation.user_id}</code>`
   ];
-  if (details.faculty_name) lines.push(`Fakultet: ${escapeSupportHtml(details.faculty_name)}`);
-  if (details.course) lines.push(`Kurs: ${escapeSupportHtml(details.course)}`);
-  if (details.group_name) lines.push(`Guruh: ${escapeSupportHtml(details.group_name)}`);
+  if (details.faculty_name) lines.push(`Fakultet: ${escapeSupportHtmlLimited(details.faculty_name, 120)}`);
+  if (details.course) lines.push(`Kurs: ${escapeSupportHtmlLimited(details.course, 20)}`);
+  if (details.group_name) lines.push(`Guruh: ${escapeSupportHtmlLimited(details.group_name, 60)}`);
   return lines.join('\n');
 }
 
@@ -250,7 +261,7 @@ export async function handleSupportView(ctx, conversationId) {
   } else {
     text += messages.rows.reverse().map((message) => {
       const role = message.sender_role === 'admin' ? '🛡 Administrator' : '👤 Talaba';
-      const safeText = escapeSupportHtml(String(message.message_text).slice(0, 450));
+      const safeText = escapeSupportHtmlLimited(message.message_text, 450);
       return `\n<b>${role}:</b> ${safeText}`;
     }).join('\n');
   }
@@ -262,7 +273,7 @@ export async function handleSupportView(ctx, conversationId) {
   }
   keyboard.text('⬅️ Ochiq so‘rovlar', 'admin_support_inbox').text('⚙️ Admin paneli', 'admin_panel');
 
-  await ctx.editMessageText(text.slice(0, 4000), { parse_mode: 'HTML', reply_markup: keyboard });
+  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: keyboard });
   await ctx.answerCallbackQuery();
 }
 
