@@ -26,25 +26,25 @@ export function escapeHtmlLimited(value, maxOutputLength) {
 }
 
 export function formatDepartmentCard(dept) {
-  let text = `🏛 <b>${escapeHtml(dept.name)}</b>\n`;
+  let text = `🏛 <b>${escapeHtmlLimited(dept.name, 120)}</b>\n`;
   text += `📚 Daraja: <i>${dept.level === 'magistratura' ? 'Magistratura' : 'Bakalavriat'}</i>\n`;
   if (dept.head_name) {
-    text += `👤 <b>Kafedra mudiri:</b> ${escapeHtml(dept.head_name)}\n`;
+    text += `👤 <b>Kafedra mudiri:</b> ${escapeHtmlLimited(dept.head_name, 100)}\n`;
   }
   if (dept.contact_phone) {
-    text += `📞 <b>Mas'ul telefon:</b> ${escapeHtml(dept.contact_phone)}\n`;
+    text += `📞 <b>Mas'ul telefon:</b> ${escapeHtmlLimited(dept.contact_phone, 80)}\n`;
   }
   if (dept.location_notes) {
-    text += `📍 <b>Joylashuv:</b> ${escapeHtml(dept.location_notes)}\n`;
+    text += `📍 <b>Joylashuv:</b> ${escapeHtmlLimited(dept.location_notes, 150)}\n`;
   }
 
   if (dept.subjects && dept.subjects.length > 0) {
     text += `\n📖 <b>Biriktirilgan fanlar (${dept.subjects.length} ta):</b>\n`;
-    dept.subjects.slice(0, 15).forEach((s, idx) => {
-      text += `${idx + 1}. ${escapeHtml(s.name)} (<i>${s.courses}-kurs, ${s.semesters}-semestr</i>)\n`;
+    dept.subjects.slice(0, 8).forEach((s, idx) => {
+      text += `${idx + 1}. ${escapeHtmlLimited(s.name, 120)} (<i>${escapeHtmlLimited(s.courses, 20)}-kurs, ${escapeHtmlLimited(s.semesters, 20)}-semestr</i>)\n`;
     });
     if (dept.subjects.length > 15) {
-      text += `<i>...va yana ${dept.subjects.length - 15} ta fan.</i>\n`;
+      text += `<i>...va yana ${dept.subjects.length - 8} ta fan.</i>\n`;
     }
   }
 
@@ -53,26 +53,26 @@ export function formatDepartmentCard(dept) {
 }
 
 export function formatClinicalBaseCard(base) {
-  let text = `🏥 <b>${escapeHtml(base.name)}</b>\n\n`;
+  let text = `🏥 <b>${escapeHtmlLimited(base.name, 120)}</b>\n\n`;
   if (base.department_name) {
-    text += `📌 <b>Biriktirilgan kafedra:</b> ${escapeHtml(base.department_name)}\n`;
+    text += `📌 <b>Biriktirilgan kafedra:</b> ${escapeHtmlLimited(base.department_name, 100)}\n`;
   }
   if (base.head_name) {
-    text += `👤 <b>Mas'ul / Mudir:</b> ${escapeHtml(base.head_name)}\n`;
+    text += `👤 <b>Mas'ul / Mudir:</b> ${escapeHtmlLimited(base.head_name, 100)}\n`;
   }
   if (base.contact_phone) {
-    text += `📞 <b>Bog'lanish:</b> ${escapeHtml(base.contact_phone)}\n`;
+    text += `📞 <b>Bog'lanish:</b> ${escapeHtmlLimited(base.contact_phone, 80)}\n`;
   }
   if (base.address) {
-    text += `📍 <b>Manzil:</b> ${escapeHtml(base.address)}\n`;
+    text += `📍 <b>Manzil:</b> ${escapeHtmlLimited(base.address, 150)}\n`;
   }
   text += `🚪 <b>Xonalar soni:</b> ${base.total_rooms || (base.rooms ? base.rooms.length : 0)} ta\n`;
   text += `👥 <b>Umumiy sig'imi:</b> ${base.total_capacity || 0} nafar talaba\n`;
 
   if (base.rooms && base.rooms.length > 0) {
     text += `\n📋 <b>Mavjud auditoriyalar:</b>\n`;
-    base.rooms.forEach((r, idx) => {
-      text += `• Xona <b>${escapeHtml(r.room_number)}</b> — ${escapeHtml(r.room_type)} (${r.capacity} o'rin)\n`;
+    base.rooms.slice(0, 10).forEach((r, idx) => {
+      text += `• Xona <b>${escapeHtmlLimited(r.room_number, 30)}</b> — ${escapeHtmlLimited(r.room_type, 60)} (${r.capacity} o'rin)\n`;
     });
   }
 
@@ -101,18 +101,18 @@ export function formatCalendarCard(item) {
 }
 
 export function formatTeacherCard(teacher) {
-  let text = `👨‍🏫 <b>${escapeHtml(teacher.full_name)}</b>\n`;
+  let text = `👨‍🏫 <b>${escapeHtmlLimited(teacher.full_name, 120)}</b>\n`;
   if (teacher.position) {
-    text += `💼 <b>Lavozimi:</b> ${escapeHtml(teacher.position)}\n`;
+    text += `💼 <b>Lavozimi:</b> ${escapeHtmlLimited(teacher.position, 100)}\n`;
   }
   if (teacher.department_name) {
-    text += `🏛 <b>Kafedrasi:</b> ${escapeHtml(teacher.department_name)}\n`;
+    text += `🏛 <b>Kafedrasi:</b> ${escapeHtmlLimited(teacher.department_name, 120)}\n`;
   }
   if (teacher.official_contact) {
-    text += `📞 <b>Rasmiy aloqa:</b> ${escapeHtml(teacher.official_contact)}\n`;
+    text += `📞 <b>Rasmiy aloqa:</b> ${escapeHtmlLimited(teacher.official_contact, 100)}\n`;
   }
   if (teacher.source) {
-    text += `\n🔗 <i>Manba: ${escapeHtml(teacher.source)}</i>`;
+    text += `\n🔗 <i>Manba: ${escapeHtmlLimited(teacher.source, 100)}</i>`;
   }
   return text;
 }
