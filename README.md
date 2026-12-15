@@ -154,6 +154,7 @@ docs/           Texnik hujjatlar va audit
 ## Hujjatlar
 
 - [Texnik audit va takomillashtirish rejasi](docs/TECHNICAL_AUDIT.md)
+- [Production release, backup va rollback yo‘riqnomasi](docs/RELEASE_RUNBOOK.md)
 - [FJSTI rasmiy sayti](https://fjsti.uz)
 - [Neon hujjatlari](https://neon.tech/docs)
 - [grammY hujjatlari](https://grammy.dev/)
