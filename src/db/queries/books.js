@@ -59,6 +59,7 @@ export async function addBook({ title, author, subjectName, course, fileUrl, sou
       throw new Error('unsafe');
     }
     safeFileUrl = parsedUrl.href;
+    if (safeFileUrl.length > 1000) throw new Error('too long');
   } catch {
     throw new Error('Kitob havolasi xavfsiz HTTP yoki HTTPS manzili bo‘lishi kerak.');
   }
