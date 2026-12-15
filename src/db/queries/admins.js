@@ -59,8 +59,18 @@ export function getSupportNotificationAdminIds(bootstrapAdminIds, managedRoles) 
 }
 
 export async function listActiveAdminIds() {
-  await ensureRoleCache();
-  return getSupportNotificationAdminIds(config.adminIds, roleCache);
+  // Support recipients are security-sensitive: read current roles directly so
+  // a role downgrade/revocation on another Render instance cannot leave a
+  // viewer receiving private support notifications for the cache TTL.
+  const result = await query('SELECT telegram_id, role FROM admins');
+  const currentRoles = new Map();
+  for (const row of result.rows) {
+    const id = Number(row.telegram_id);
+    if (Number.isSafeInteger(id) && id > 0 && isKnownAdminRole(row.role)) {
+      currentRoles.set(id, row.role);
+    }
+  }
+  return getSupportNotificationAdminIds(config.adminIds, currentRoles);
 }
 
 export async function grantAdminRole({ actorId, targetId, role, fullName = null }, poolOverride = null) {
