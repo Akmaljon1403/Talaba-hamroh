@@ -80,7 +80,8 @@ test('support notifications exclude viewer roles but include admins and moderato
     new Map([
       [123456702, 'admin'],
       [123456703, 'moderator'],
-      [123456704, 'viewer']
+      [123456704, 'viewer'],
+      [123456705, 'super_admin']
     ])
   );
   assert.deepEqual(ids, [123456700, 123456701, 123456702, 123456703]);
