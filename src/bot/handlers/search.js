@@ -95,12 +95,13 @@ export async function executeSearch(ctx, rawQuery) {
   let text = failureCount > 0
     ? '⚠️ Qidiruvning ayrim bo‘limlari vaqtincha ishlamayapti. Quyidagi natijalar to‘liq bo‘lmasligi mumkin.\n\n'
     : '';
-  text += `🔍 «<b>${escapeHtmlLimited(queryStr, 150)}</b>» bo‘yicha topilgan natijalar (${totalResults} ta):\n\n`;
+  text += `🔍 «<b>${escapeHtmlLimited(queryStr, 150)}</b>» bo‘yicha topilgan natijalar (${totalResults} ta):\n`;
+  text += '<i>Har bir bo‘limdan eng mos natijalar ko‘rsatiladi.</i>\n\n';
   const kb = new InlineKeyboard();
 
   if (subjects.length > 0) {
     text += `📖 <b>Fanlar (${subjects.length} ta):</b>\n`;
-    subjects.slice(0, 3).forEach((s) => {
+    subjects.slice(0, 2).forEach((s) => {
       text += `• <b>${escapeHtmlLimited(s.name, 120)}</b> (${escapeHtmlLimited(s.courses, 20)}-kurs)\n   🏛 Kafedra: <i>${escapeHtmlLimited(s.department_name, 100)}</i>\n`;
     });
     text += '\n';
@@ -145,11 +146,11 @@ export async function executeSearch(ctx, rawQuery) {
 
   if (books.length > 0) {
     text += `📚 <b>Elektron kitoblar (${books.length} ta):</b>\n`;
-    books.slice(0, 2).forEach((b) => {
+    books.slice(0, 1).forEach((b) => {
       const safeUrl = getSafeHttpUrl(b.file_url);
       text += `• <b>${escapeHtmlLimited(b.title, 120)}</b> (${escapeHtmlLimited(b.author || 'FJSTI ARM', 80)})\n`;
-      text += safeUrl && safeUrl.length <= 300
-        ? `   📥 <a href="${escapeHtmlLimited(safeUrl, 300)}">Kitob havolasi</a>\n`
+      text += safeUrl && safeUrl.length <= 150
+        ? `   📥 <a href="${escapeHtmlLimited(safeUrl, 150)}">Kitob havolasi</a>\n`
         : '   ⚠️ Havola mavjud emas yoki xavfsiz URL emas.\n';
     });
     text += '\n';
