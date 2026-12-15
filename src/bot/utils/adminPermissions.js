@@ -13,11 +13,11 @@ const ROLE_PERMISSIONS = Object.freeze({
 });
 
 export function getAdminPermissions(role) {
-  return ROLE_PERMISSIONS[role] ? [...ROLE_PERMISSIONS[role]] : [];
+  return Object.hasOwn(ROLE_PERMISSIONS, role) ? [...ROLE_PERMISSIONS[role]] : [];
 }
 
 export function hasAdminPermission(role, permission) {
-  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+  return Object.hasOwn(ROLE_PERMISSIONS, role) && ROLE_PERMISSIONS[role].includes(permission);
 }
 
 export function isKnownAdminRole(role) {
