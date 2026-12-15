@@ -7,8 +7,9 @@
 - Institut, fakultetlar, kafedralar va rasmiy aloqa ma’lumotlari.
 - Klinik bazalar, auditoriyalar va joylashuv ma’lumotlari.
 - O‘qituvchilar, fanlar va kafedralar bo‘yicha qidiruv.
-- O‘quv jarayoni kalendari va elektron kutubxona.
+- O‘quv jarayoni kalendari va elektron kutubxona; kitoblar kurs bo‘yicha sahifalangan ro‘yxatda ko‘rsatiladi.
 - Talaba xizmatlari va amaliy yo‘riqnomalar.
+- Administrator rollari va ruxsatlari, super-admin boshqaruvi hamda maxfiy ma’lumotlarni saqlamaydigan audit jurnali.
 - Bir nechta ma’lumot toifasi bo‘yicha parallel qidiruv.
 - Javobsiz qidiruvlarni qayd etish va foydalanuvchi fikrlarini qabul qilish.
 - Talaba–administrator o‘rtasida bot orqali yordam suhbati.
