@@ -21,9 +21,9 @@ test('course book pagination returns bounded pages and stable ordering', async (
   const result = await getBooksByCoursePage(3, 2, pool);
   assert.deepEqual(
     { total: result.total, page: result.page, totalPages: result.totalPages, pageSize: result.pageSize },
-    { total: 19, page: 2, totalPages: 3, pageSize: 8 }
+    { total: 19, page: 2, totalPages: 4, pageSize: 6 }
   );
-  assert.deepEqual(pool.calls[1].params, [3, 8, 8]);
+  assert.deepEqual(pool.calls[1].params, [3, 6, 6]);
   assert.match(pool.calls[1].sql, /ORDER BY title ASC, id ASC LIMIT \$2 OFFSET \$3/);
 });
 
@@ -32,7 +32,7 @@ test('course book pagination clamps requested pages to the available range', asy
   const result = await getBooksByCoursePage(1, 99, pool);
   assert.equal(result.page, 2);
   assert.equal(result.totalPages, 2);
-  assert.deepEqual(pool.calls[1].params, [1, 8, 8]);
+  assert.deepEqual(pool.calls[1].params, [1, 6, 6]);
 });
 
 test('course book pagination rejects invalid course numbers before querying', async () => {
