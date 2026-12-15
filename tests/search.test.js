@@ -42,3 +42,8 @@ test('getSafeHttpUrl permits only valid HTTP(S) URLs without credentials', () =>
   assert.equal(getSafeHttpUrl('not a URL'), null);
   assert.equal(getSafeHttpUrl(null), null);
 });
+
+
+test('safe URL helper rejects excessively long normalized links', () => {
+  assert.equal(getSafeHttpUrl('https://example.org/' + 'x'.repeat(1100)), null);
+});
