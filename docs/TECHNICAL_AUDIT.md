@@ -241,3 +241,10 @@ No production migration, Render deployment, or live database change has been per
 ### Support recipient consistency fix
 
 The student support flow now resolves its recipient list through the shared active-administrator resolver. This includes both environment bootstrap administrators and database-managed administrators; previously, a separate environment-only guard could incorrectly block support when only database-managed administrators were configured. The active list is fetched once and reused for delivery construction.
+
+### Audit log rendering correction
+
+- Fixed escaped newline sequences in the administrator audit screen. Previously, the Telegram message could display literal `\n` text instead of line breaks; the view now renders readable separate lines and event blocks.
+- Verified on commit `66d8f4e52b024701ed75a680d71386cca42eeca5`: GitHub Actions run [49463721904](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49463721904) completed successfully. JavaScript syntax checks passed and `npm test` reported **76 passed, 0 failed**.
+
+No production deployment or database migration was performed.
