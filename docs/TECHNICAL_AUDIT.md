@@ -287,3 +287,13 @@ The correction is branch-only. It has not been run against production Neon.
 - Added tests for pagination boundaries, stable ordering, invalid courses, escaped output length, and Telegram message-size limits.
 
 **Verification:** GitHub Actions run [49464909129](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464909129) for commit `692cbe3f58806b8407750dc8eb21134620db9e20` completed successfully. The CI dependency audit, JavaScript syntax checks, and all **94 tests** passed; **0 vulnerabilities** were reported by the production dependency audit.
+
+### Support and broadcast worker failure-path hardening
+
+- Support conversation detail views now bound escaped profile fields and message excerpts before building Telegram HTML. The handler no longer slices the completed HTML string, so it cannot cut through a tag or escaped entity.
+- Added a bounded support-text escaping helper and regression coverage for entity-safe truncation.
+- Fixed a broadcast worker error path that referenced an undefined error-message helper. Telegram delivery failures now use a shared, bounded error formatter.
+- Added dependency injection seams for the broadcast worker's pool, queue operations, and sleep function so the actual worker retry path can be tested without a live Telegram bot or database.
+- Added an integration-style worker test that simulates a Telegram 429 response and verifies the retry delay/error are persisted and the advisory-lock connection is released.
+
+**Verification:** GitHub Actions run [49465242062](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465242062) for commit `edbe4cebae75e0137078fd85a1917429d94ee39e` completed successfully. Production dependency audit found **0 vulnerabilities**; JavaScript syntax checks passed; **97 tests passed, 0 failed**.
