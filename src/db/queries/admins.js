@@ -69,7 +69,7 @@ export async function listManagedAdmins() {
 
 export function getSupportNotificationAdminIds(bootstrapAdminIds, managedRoles) {
   const eligibleManagedIds = [...managedRoles.entries()]
-    .filter(([, role]) => hasAdminPermission(role, 'support.manage'))
+    .filter(([, role]) => role !== ADMIN_ROLES.SUPER_ADMIN && hasAdminPermission(role, 'support.manage'))
     .map(([telegramId]) => Number(telegramId));
   return [...new Set([...bootstrapAdminIds.map(Number), ...eligibleManagedIds])]
     .filter((id) => Number.isSafeInteger(id) && id > 0);
