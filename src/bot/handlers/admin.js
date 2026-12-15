@@ -278,19 +278,19 @@ export async function handleAdminAuditLog(ctx) {
     'support.reply_sent': 'Yordam suhbatiga javob yuborildi',
     'support.conversation_closed': 'Yordam suhbati yopildi'
   };
-  let text = '📜 <b>Administratorlar audit jurnali</b>\\n\\n';
+  let text = '📜 <b>Administratorlar audit jurnali</b>\n\n';
   if (!events.length) text += 'Hozircha qayd etilgan amallar yo‘q.';
   else {
     text += events.map(event => {
       const date = new Date(event.created_at).toLocaleString('uz-UZ');
-      const target = event.target_id ? `\\n   Nishon: <code>${escapeHtml(event.target_id)}</code>` : '';
-      const role = event.metadata?.role ? `\\n   Rol: <b>${escapeHtml(event.metadata.role)}</b>` : '';
-      const recipients = Number.isFinite(Number(event.metadata?.recipient_count)) ? `\\n   Qabul qiluvchilar: ${Number(event.metadata.recipient_count)}` : '';
-      const title = event.metadata?.title ? `\\n   Nomi: ${escapeHtml(event.metadata.title)}` : '';
-      const entity = event.metadata?.entity ? `\\n   Tur: ${escapeHtml(event.metadata.entity)}` : '';
-      const field = event.metadata?.field ? `\\n   Maydon: ${escapeHtml(event.metadata.field)}` : '';
-      return `• <b>${escapeHtml(labels[event.action] || event.action)}</b>\\n   Bajaruvchi: <code>${event.actor_telegram_id}</code>${target}${role}${recipients}${title}${entity}${field}\\n   <i>${date}</i>`;
-    }).join('\\n\\n');
+      const target = event.target_id ? `\n   Nishon: <code>${escapeHtml(event.target_id)}</code>` : '';
+      const role = event.metadata?.role ? `\n   Rol: <b>${escapeHtml(event.metadata.role)}</b>` : '';
+      const recipients = Number.isFinite(Number(event.metadata?.recipient_count)) ? `\n   Qabul qiluvchilar: ${Number(event.metadata.recipient_count)}` : '';
+      const title = event.metadata?.title ? `\n   Nomi: ${escapeHtml(event.metadata.title)}` : '';
+      const entity = event.metadata?.entity ? `\n   Tur: ${escapeHtml(event.metadata.entity)}` : '';
+      const field = event.metadata?.field ? `\n   Maydon: ${escapeHtml(event.metadata.field)}` : '';
+      return `• <b>${escapeHtml(labels[event.action] || event.action)}</b>\n   Bajaruvchi: <code>${event.actor_telegram_id}</code>${target}${role}${recipients}${title}${entity}${field}\n   <i>${date}</i>`;
+    }).join('\n\n');
   }
   const kb = new InlineKeyboard().text('⬅️ Administratorlar', 'admin_manage').text('⚙️ Admin paneli', 'admin_panel');
   await ctx.editMessageText(text.slice(0, 3900), { parse_mode: 'HTML', reply_markup: kb });
