@@ -30,3 +30,30 @@ test('admin editor rejects fields outside its allowlist', () => {
 test('admin editor prevents oversized content values', () => {
   assert.throws(() => normalizeAdminEditValue('service', 'content', 'x'.repeat(3501)), /juda uzun/);
 });
+
+
+test('admin editor accepts safe HTTP(S) URLs and normalizes them', () => {
+  assert.equal(
+    normalizeAdminEditValue('book', 'file_url', ' https://example.org/book.pdf '),
+    'https://example.org/book.pdf'
+  );
+  assert.equal(
+    normalizeAdminEditValue('service', 'source_url', 'http://example.org/info'),
+    'http://example.org/info'
+  );
+});
+
+test('admin editor rejects unsafe URLs and embedded credentials', () => {
+  assert.throws(
+    () => normalizeAdminEditValue('book', 'file_url', 'javascript:alert(1)'),
+    /faqat xavfsiz HTTP yoki HTTPS/
+  );
+  assert.throws(
+    () => normalizeAdminEditValue('service', 'source_url', 'https://user:pass@example.org'),
+    /faqat xavfsiz HTTP yoki HTTPS/
+  );
+  assert.throws(
+    () => normalizeAdminEditValue('base', 'map_link', 'data:text/html,unsafe'),
+    /faqat xavfsiz HTTP yoki HTTPS/
+  );
+});
