@@ -300,17 +300,11 @@ export async function seedDatabase() {
     }
     console.log(`[SEED] Boshlang'ich ARM kutubxona kitoblari kiritildi.`);
 
-    // 8. Seed Admins from config
-    for (const adminId of config.adminIds) {
-      await client.query(
-        `INSERT INTO admins (telegram_id, full_name, role)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (telegram_id) DO NOTHING;`,
-        [adminId, 'Super Admin', 'superadmin']
-      );
-    }
+    // Bootstrap super-admins are resolved directly from ADMIN_TELEGRAM_IDS.
+    // Do not copy them into the managed-admin table: bootstrap status is an
+    // environment-level trust boundary, not a database-managed role.
     if (config.adminIds.length > 0) {
-      console.log(`[SEED] ${config.adminIds.length} ta admin ro'yxatga olindi.`);
+      console.log(`[SEED] ${config.adminIds.length} ta bootstrap super-admin muhit sozlamasidan aniqlandi; admins jadvaliga nusxalanmadi.`);
     }
 
     await client.query(
