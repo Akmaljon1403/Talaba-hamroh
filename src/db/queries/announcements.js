@@ -15,13 +15,19 @@ export async function createAnnouncement({ title, content, targetAudience, creat
   return res.rows[0];
 }
 
-export async function getActiveAnnouncements(limit = 10) {
+export async function getActiveAnnouncements(limit = 10, targetAudience = 'all', poolOverride = null) {
+  const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 50)) : 10;
+  const audience = typeof targetAudience === 'string' && /^[a-z0-9_-]{1,40}$/.test(targetAudience)
+    ? targetAudience
+    : 'all';
   const sql = `
     SELECT * FROM announcements
     WHERE is_active = TRUE
-    ORDER BY created_at DESC
-    LIMIT $1;
+      AND (target_audience = 'all' OR target_audience = $1)
+    ORDER BY created_at DESC, id DESC
+    LIMIT $2;
   `;
-  const res = await query(sql, [limit]);
+  const db = poolOverride || { query };
+  const res = await db.query(sql, [audience, safeLimit]);
   return res.rows;
 }
