@@ -1,6 +1,6 @@
 import { InlineKeyboard } from 'grammy';
-import { getBooksByCoursePage, searchBooks } from '../../db/queries/books.js';
-import { formatBookCard, formatLibraryBookListItem } from '../utils/formatters.js';
+import { getBooksByCoursePage } from '../../db/queries/books.js';
+import { formatLibraryBookListItem } from '../utils/formatters.js';
 import { recordSectionClick } from '../../db/queries/stats.js';
 
 export async function handleLibrary(ctx) {
