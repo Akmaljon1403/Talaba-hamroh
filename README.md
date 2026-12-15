@@ -22,7 +22,7 @@ Ma’lumotlarning dolzarbligi tegishli rasmiy manbalar hamda administratorlar to
 
 ## Texnologiyalar
 
-- Node.js ES Modules (Node.js **20 yoki undan yuqori**).
+- Node.js ES Modules (Node.js **24 LTS**).
 - [grammY](https://grammy.dev/) Telegram Bot Framework.
 - PostgreSQL, [Neon](https://neon.tech/) bilan ishlash uchun **pg** connection pool.
 - [Render](https://render.com/) hosting.
@@ -46,7 +46,7 @@ cd Talaba-hamroh
 
 ### 2. Node.js va bog‘liqliklar
 
-Node.js 20+ o‘rnating, so‘ng lockfile asosida bog‘liqliklarni o‘rnating:
+Node.js 24 LTS o‘rnating, so‘ng lockfile asosida bog‘liqliklarni o‘rnating:
 
 ~~~bash
 npm ci
@@ -116,7 +116,7 @@ Render Web Service PORT taqdim etgani uchun ilova webhook rejimiga o‘tadi. REN
 GitHub Actions workflow'i branch push va main ga yo‘naltirilgan pull requestlarda:
 
 1. Repository'ni yuklaydi.
-2. Node.js 20 muhitini sozlaydi.
+2. Node.js 24 LTS muhitini sozlaydi.
 3. **npm ci** bilan lockfile'dagi bog‘liqliklarni o‘rnatadi.
 4. **npm audit --omit=dev --audit-level=high** orqali production bog‘liqliklaridagi yuqori va kritik xavfsizlik zaifliklarini tekshiradi.
 5. JavaScript fayllarining sintaksisini tekshiradi.
