@@ -35,7 +35,7 @@ export function resolveWebhookBaseUrl(env = process.env) {
     throw new Error('Webhook bazaviy URL formati noto‘g‘ri.');
   }
 
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new Error('Telegram webhook uchun HTTPS URL kerak; URL ichida login, parol, query yoki hash bo‘lmasligi lozim.');
   }
 
