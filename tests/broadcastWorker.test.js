@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { startBroadcastWorker } from '../src/bot/workers/broadcastWorker.js';
 import {
   getTelegramErrorCode,
   getTelegramRetryAfter,
@@ -33,4 +34,54 @@ test('broadcast retries use Telegram retry_after or bounded exponential backoff'
   assert.equal(getBroadcastRetryDelay({}, 2), 30);
   assert.equal(getBroadcastRetryDelay({}, 3), 60);
   assert.equal(getBroadcastRetryDelay({}, 10), 900);
+});
+
+
+test('broadcast worker persists a retry when Telegram delivery fails', async () => {
+  let released = false;
+  const lockClient = {
+    async query(sql) {
+      if (String(sql).includes('pg_try_advisory_lock')) return { rows: [{ acquired: true }] };
+      return { rows: [] };
+    },
+    release() { released = true; }
+  };
+  const pool = { async connect() { return lockClient; } };
+  let claims = 0;
+  let retryDetails;
+  let resolveRetry;
+  const retryObserved = new Promise((resolve) => { resolveRetry = resolve; });
+
+  const stop = startBroadcastWorker({
+    async sendMessage() {
+      throw {
+        error_code: 429,
+        description: 'Too Many Requests',
+        parameters: { retry_after: 11 }
+      };
+    }
+  }, {
+    getPool: () => pool,
+    claimNextBroadcastRecipient: async () => {
+      claims++;
+      return claims === 1
+        ? { id: 91, user_id: 123456789, attempts: 1, message_text: 'Test announcement' }
+        : null;
+    },
+    markBroadcastRecipientRetry: async (id, details) => {
+      retryDetails = { id, ...details };
+      resolveRetry();
+    },
+    sleep: async () => new Promise((resolve) => setImmediate(resolve))
+  });
+
+  await retryObserved;
+  await stop();
+
+  assert.deepEqual(retryDetails, {
+    id: 91,
+    delaySeconds: 11,
+    error: 'Too Many Requests'
+  });
+  assert.equal(released, true);
 });
