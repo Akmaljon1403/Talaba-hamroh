@@ -246,9 +246,10 @@ export function createBot(token = config.botToken) {
 
   // Library callbacks
   bot.callbackQuery('library_main', handleLibrary);
-  bot.callbackQuery(/^lib_course:(\d+)$/, async (ctx) => {
+  bot.callbackQuery(/^lib_course:(\d+)(?::(\d+))?$/, async (ctx) => {
     const course = parseInt(ctx.match[1], 10);
-    await handleLibraryCourse(ctx, course);
+    const page = ctx.match[2] ? parseInt(ctx.match[2], 10) : 1;
+    await handleLibraryCourse(ctx, course, page);
   });
   bot.callbackQuery('search_book_prompt', handleSearchPrompt);
 
