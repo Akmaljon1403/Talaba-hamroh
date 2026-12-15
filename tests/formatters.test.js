@@ -96,7 +96,7 @@ test('formatBookCard omits unsafe stored URLs and escapes dynamic text', () => {
   assert.match(card, /&lt;script&gt;book&lt;\/script&gt;/);
   assert.match(card, /A &amp; B/);
   assert.doesNotMatch(card, /href="javascript:/);
-  assert.match(card, /havolasi hozircha mavjud emas/);
+  assert.match(card, /Kitob havolasi mavjud emas yoki ko‘rsatish uchun juda uzun/);
 });
 
 test('formatServiceCard escapes admin-managed content and rejects unsafe source URLs', () => {
