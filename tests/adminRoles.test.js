@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { grantAdminRole, revokeAdminRole } from '../src/db/queries/admins.js';
+import { grantAdminRole, revokeAdminRole, getSupportNotificationAdminIds } from '../src/db/queries/admins.js';
 
 function fakePool({ failAudit = false, deleteRowCount = 1 } = {}) {
   const calls = [];
@@ -71,4 +71,25 @@ test('revokeAdminRole does not audit a missing administrator', async () => {
   assert.deepEqual(result, { revoked: false });
   assert.equal(fake.calls.some(call => call.statement.includes('INSERT INTO admin_audit_logs')), false);
   assert.equal(fake.calls.at(-1).statement, 'ROLLBACK');
+});
+
+
+test('support notifications exclude viewer roles but include admins and moderators', () => {
+  const ids = getSupportNotificationAdminIds(
+    [123456700, 123456701],
+    new Map([
+      [123456702, 'admin'],
+      [123456703, 'moderator'],
+      [123456704, 'viewer']
+    ])
+  );
+  assert.deepEqual(ids, [123456700, 123456701, 123456702, 123456703]);
+});
+
+test('support notification recipients are deduplicated and invalid bootstrap IDs are ignored', () => {
+  const ids = getSupportNotificationAdminIds(
+    [123456700, '123456700', -1],
+    new Map([[123456701, 'admin']])
+  );
+  assert.deepEqual(ids, [123456700, 123456701]);
 });
