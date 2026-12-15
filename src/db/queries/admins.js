@@ -42,7 +42,24 @@ export async function resolveAdminRole(telegramId) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
   if (isAdmin(id)) return ADMIN_ROLES.SUPER_ADMIN;
   await ensureRoleCache();
-  return roleCache.get(id) || null;
+
+  const cachedRole = roleCache.get(id);
+  if (!cachedRole) return null;
+
+  // Positive cached roles are revalidated on every update. New grants may
+  // take up to the cache TTL to appear, but downgrades/revocations do not
+  // leave a stale administrator session authorized on another Render instance.
+  const current = await query(
+    'SELECT role FROM admins WHERE telegram_id = $1 LIMIT 1',
+    [id]
+  );
+  const currentRole = current.rows[0]?.role;
+  if (!isKnownAdminRole(currentRole) || currentRole === ADMIN_ROLES.SUPER_ADMIN) {
+    roleCache.delete(id);
+    return null;
+  }
+  roleCache.set(id, currentRole);
+  return currentRole;
 }
 
 export async function listManagedAdmins() {
