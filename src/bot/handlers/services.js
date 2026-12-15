@@ -1,5 +1,5 @@
 import { InlineKeyboard } from 'grammy';
-import { getAllServices, getServiceByCategory } from '../../db/queries/studentServices.js';
+import { getServiceByCategory } from '../../db/queries/studentServices.js';
 import { recordSectionClick } from '../../db/queries/stats.js';
 import { formatServiceCard } from '../utils/formatters.js';
 
