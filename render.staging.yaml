@@ -7,7 +7,7 @@ services:
     runtime: node
     plan: free
     branch: chore/professional-audit
-    autoDeploy: false
+    autoDeployTrigger: off
     healthCheckPath: /health
     buildCommand: npm ci
     startCommand: npm start
