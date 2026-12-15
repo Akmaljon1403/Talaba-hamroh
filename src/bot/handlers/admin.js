@@ -8,7 +8,7 @@ import { setWorkflowState, deleteWorkflowState } from '../../db/queries/workflow
 import { addBook } from '../../db/queries/books.js';
 import { addTeacher } from '../../db/queries/teachers.js';
 import { getAllDepartments } from '../../db/queries/departments.js';
-import { escapeHtml } from '../utils/formatters.js';
+import { escapeHtml, escapeHtmlLimited } from '../utils/formatters.js';
 import { canAdmin } from '../utils/adminPermissions.js';
 import { listManagedAdmins, grantAdminRole, revokeAdminRole } from '../../db/queries/admins.js';
 import { getRecentAdminAuditEvents } from '../../db/queries/adminAudit.js';
@@ -57,7 +57,7 @@ export async function handleAdminStats(ctx) {
   if (stats.popularSearches && stats.popularSearches.length > 0) {
     text += `🔥 <b>Eng ko‘p izlangan so‘rovlar:</b>\n`;
     stats.popularSearches.forEach((s, idx) => {
-      text += `${idx + 1}. «${escapeHtml(s.query)}» — ${s.count} marta\n`;
+      text += `${idx + 1}. «${escapeHtmlLimited(s.query, 140)}» — ${s.count} marta\n`;
     });
     text += '\n';
   }
@@ -94,7 +94,7 @@ export async function handleAdminUnanswered(ctx) {
 
   items.forEach((item, idx) => {
     const dateStr = new Date(item.created_at).toLocaleDateString('uz-UZ');
-    text += `${idx + 1}. «<b>${escapeHtml(item.query_text)}</b>» (${dateStr})\n`;
+    text += `${idx + 1}. «<b>${escapeHtmlLimited(item.query_text, 180)}</b>» (${dateStr})\n`;
     kb.text(`✅ Hal qilindi #${item.id}`, `admin_resolve_uq:${item.id}`).row();
   });
 
@@ -129,8 +129,8 @@ export async function handleAdminFeedback(ctx) {
   items.forEach((item, idx) => {
     const dateStr = new Date(item.created_at).toLocaleDateString('uz-UZ');
     const statusIcon = item.status === 'reviewed' ? '✅' : '🆕';
-    text += `${idx + 1}. ${statusIcon} <b>${escapeHtml(item.user_name || 'Talaba')}:</b>\n` +
-      `   «${escapeHtml(item.message)}»\n` +
+    text += `${idx + 1}. ${statusIcon} <b>${escapeHtmlLimited(item.user_name || 'Talaba', 100)}:</b>\n` +
+      `   «${escapeHtmlLimited(item.message, 320)}»\n` +
       `   📅 <i>${dateStr}</i>\n\n`;
 
     if (item.status === 'new') {
