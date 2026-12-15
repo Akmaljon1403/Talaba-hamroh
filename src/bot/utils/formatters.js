@@ -159,10 +159,10 @@ export function formatServiceCard(service) {
 }
 
 export function formatLibraryBookListItem(book, index) {
-  const title = escapeHtmlLimited(String(book.title || 'Nomsiz kitob'), 180);
-  const author = escapeHtmlLimited(String(book.author || 'FJSTI ARM'), 120);
+  const title = escapeHtmlLimited(String(book.title || 'Nomsiz kitob'), 120);
+  const author = escapeHtmlLimited(String(book.author || 'FJSTI ARM'), 80);
   const safeUrl = getSafeHttpUrl(book.file_url);
-  const download = safeUrl
+  const download = safeUrl && safeUrl.length <= 250
     ? `<a href="${escapeHtml(safeUrl)}">Elektron nusxa</a>`
     : 'Havola mavjud emas';
   return `${index + 1}. <b>${title}</b> (${author})\n   📥 ${download}\n\n`;
