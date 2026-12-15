@@ -136,7 +136,7 @@ export async function executeSearch(ctx, rawQuery) {
 
   if (teachers.length > 0) {
     text += `👨‍🏫 <b>O‘qituvchilar / Mudirlar (${teachers.length} ta):</b>\n`;
-    teachers.slice(0, 2).forEach((t) => {
+    teachers.slice(0, 1).forEach((t) => {
       text += `• <b>${escapeHtmlLimited(t.full_name, 120)}</b> — ${escapeHtmlLimited(t.position || "O'qituvchi", 80)}\n`;
       if (t.department_name) text += `   🏛 ${escapeHtmlLimited(t.department_name, 100)}\n`;
       if (t.official_contact) text += `   📞 ${escapeHtmlLimited(t.official_contact, 80)}\n`;
