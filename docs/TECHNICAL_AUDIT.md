@@ -26,7 +26,7 @@ The most important improvement areas are durable user workflows, reliable outbou
 6. **Admin notification delivery.** Support notifications and conversation-close notifications now use the durable outbox with bounded retries, per-recipient status, and fallback administrator recipients when an assigned administrator cannot receive a notification.
 7. **Search failures can look like empty results.** The search handler catches each database search failure and substitutes an empty array. A database outage can therefore be presented as “no results” rather than a service error. Track failed search branches, distinguish “no match” from “search unavailable”, and log a correlation identifier.
 8. **Fire-and-forget persistence calls.** Search analytics and some section analytics are started without awaiting completion. This may be acceptable for best-effort telemetry, but it should be explicit, monitored, and isolated from user-visible success claims.
-9. **Announcement audience field is not yet proven to be enforced.** The schema stores `target_audience`; the query layer should be checked to ensure audience filtering is applied consistently before announcements are shown or broadcast.
+9. **Announcement audience field was not enforced by the active-announcement query.** This has since been remediated on the audit branch: active announcements are filtered to `target_audience = 'all'` plus the explicitly requested audience, and both audience values and result limits are validated.
 10. **Broadcast reliability.** The synchronous request-flow sender has been replaced by a PostgreSQL-backed queue with per-recipient status, retry/backoff, restart recovery, rate limiting, and a single-worker advisory lock. Job cancellation has since been implemented on the audit branch; progress alerts and long-term operational metrics remain future enhancements.
 11. **Seed initialization can skip partially populated reference data.** The seed routine marks the initial seed complete if any selected reference table contains data. A partially populated database can therefore be treated as fully initialized. Replace the global existence heuristic with explicit seed versions and idempotent per-record/per-table insertion that does not overwrite administrator edits.
 12. **Admin configuration silently drops malformed IDs.** `ADMIN_TELEGRAM_IDS` is parsed with `Number` and invalid values are filtered out. Validate the entire value at startup and fail clearly on malformed or duplicate IDs. Keep the environment-configured bootstrap administrator until a role migration is designed and tested.
@@ -313,3 +313,9 @@ The correction is branch-only. It has not been run against production Neon.
 - Regression coverage continues to pass with the bounded formatter and URL checks.
 
 **Verification:** GitHub Actions run [49465785840](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465785840) completed successfully on commit `711cd8fb4238654e456bbf9e69e4fc31ed25a458`: **100 tests passed, 0 failed**, JavaScript syntax checks passed, and the production dependency audit found **0 vulnerabilities**.
+
+### Announcement audience isolation
+
+- Fixed `getActiveAnnouncements` so a request for one audience returns only global announcements plus those addressed to that audience; it no longer returns every active announcement regardless of `target_audience`.
+- Audience values are constrained to a safe slug format, and result limits are clamped to 1–50.
+- Added tests for audience filtering, invalid audience fallback, and limit bounds.
