@@ -12,7 +12,7 @@ export function escapeHtml(text) {
     .replace(/'/g, '&#039;');
 }
 
-function escapeHtmlLimited(value, maxOutputLength) {
+export function escapeHtmlLimited(value, maxOutputLength) {
   const raw = String(value ?? '');
   let output = '';
   for (const character of raw) {
