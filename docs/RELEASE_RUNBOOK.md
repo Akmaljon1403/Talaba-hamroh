@@ -41,14 +41,15 @@ Use a separate, empty staging database, not production and not a production-data
 
 1. Create a new, empty Neon project/database manually. Do not branch, clone, restore, import, or connect any production data. Keep its connection string separate from production.
 2. Create a dedicated Telegram test bot through BotFather. Never reuse the production bot token; restrict testing to designated test accounts.
-3. Create a separate Render Blueprint/service from the repository's `render.staging.yaml` file. It is pinned to `chore/professional-audit`, has auto-deploy disabled, and prompts for its own `BOT_TOKEN`, `DATABASE_URL`, and `ADMIN_TELEGRAM_IDS`. Enter only the dedicated test bot token and the new empty staging database URL in this staging service.
-4. Confirm the Render service's generated URL and health check before testing. Do not edit the production service or production environment variables.
-5. Run the normal application startup path. It runs versioned migrations before seed checks and before accepting Telegram updates.
-6. Verify migration versions `001_initial_schema` through `008_admin_roles` in `schema_migrations`.
-7. Verify that a second application instance/startup safely skips already-applied migrations and does not duplicate seed data.
-8. Exercise the legacy seed review-marker logic with synthetic test fixtures only; do not import production rows or production backups.
-9. Test rollback behavior in staging. Do not assume that reverting application code automatically reverses database migrations; prefer a tested fix-forward plan unless backward compatibility has been proven.
-10. Record the scope limitation: this rehearsal validates clean-schema migrations and application behavior, but does not prove compatibility with existing production rows, legacy constraints, or production data volume.
+3. Validate the staging Blueprint with `render blueprints validate render.staging.yaml` using the Render CLI. Fix any validation errors before creating resources.
+4. Create a separate Render Blueprint/service from the repository's `render.staging.yaml` file. It is pinned to `chore/professional-audit`, has auto-deploy disabled, and prompts for its own `BOT_TOKEN`, `DATABASE_URL`, and `ADMIN_TELEGRAM_IDS`. Enter only the dedicated test bot token and the new empty staging database URL in this staging service.
+5. Confirm the Render service's generated URL and health check before testing. Do not edit the production service or production environment variables.
+6. Run the normal application startup path. It runs versioned migrations before seed checks and before accepting Telegram updates.
+7. Verify migration versions `001_initial_schema` through `008_admin_roles` in `schema_migrations`.
+8. Verify that a second application instance/startup safely skips already-applied migrations and does not duplicate seed data.
+9. Exercise the legacy seed review-marker logic with synthetic test fixtures only; do not import production rows or production backups.
+10. Test rollback behavior in staging. Do not assume that reverting application code automatically reverses database migrations; prefer a tested fix-forward plan unless backward compatibility has been proven.
+11. Record the scope limitation: this rehearsal validates clean-schema migrations and application behavior, but does not prove compatibility with existing production rows, legacy constraints, or production data volume.
 
 ## 5. Queue and worker preflight
 
