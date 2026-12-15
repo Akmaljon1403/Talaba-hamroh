@@ -305,3 +305,11 @@ The correction is branch-only. It has not been run against production Neon.
 - Added regression tests proving viewers are excluded, administrators/moderators remain eligible, and bootstrap recipients are deduplicated.
 
 **Verification:** GitHub Actions run [49465453344](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465453344) for commit `41580fb6672f1d8ecd55e65cd1eb22c1a048edcb` completed successfully: production dependency audit found **0 vulnerabilities**, syntax checks passed, and **99 tests passed, 0 failed**.
+
+### Administrator screen message-size safeguards
+
+- Added a reusable bounded Telegram-HTML escaping helper.
+- Administrator statistics, unanswered search queries, feedback names/messages, and editable-record previews now cap escaped dynamic text before composing messages. This prevents a few unusually long database values from exceeding Telegram's 4,096-character message limit.
+- Regression coverage continues to pass with the bounded formatter and URL checks.
+
+**Verification:** GitHub Actions run [49465785840](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465785840) completed successfully on commit `711cd8fb4238654e456bbf9e69e4fc31ed25a458`: **100 tests passed, 0 failed**, JavaScript syntax checks passed, and the production dependency audit found **0 vulnerabilities**.
