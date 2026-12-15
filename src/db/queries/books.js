@@ -25,6 +25,29 @@ export async function getBooksByCourse(course) {
   return res.rows;
 }
 
+export async function getBooksByCoursePage(course, requestedPage = 1, poolOverride = null) {
+  const safeCourse = Number(course);
+  if (!Number.isInteger(safeCourse) || safeCourse < 1 || safeCourse > 6) {
+    throw new Error('Kitob kursi 1 dan 6 gacha bo‘lishi kerak.');
+  }
+  const pageSize = 8;
+  const db = poolOverride || { query };
+  const countResult = await db.query(
+    'SELECT COUNT(*)::int AS total FROM books WHERE course = $1',
+    [safeCourse]
+  );
+  const total = Number(countResult.rows[0]?.total || 0);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const pageNumber = Number(requestedPage);
+  const page = Number.isInteger(pageNumber) ? Math.max(1, Math.min(pageNumber, totalPages)) : 1;
+  const offset = (page - 1) * pageSize;
+  const result = await db.query(
+    'SELECT * FROM books WHERE course = $1 ORDER BY title ASC, id ASC LIMIT $2 OFFSET $3',
+    [safeCourse, pageSize, offset]
+  );
+  return { books: result.rows, total, page, totalPages, pageSize };
+}
+
 export async function addBook({ title, author, subjectName, course, fileUrl, source, addedBy }, poolOverride = null) {
   const normalizedTitle = String(title || '').trim();
   if (!normalizedTitle) throw new Error('Kitob nomi bo‘sh bo‘lishi mumkin emas.');
