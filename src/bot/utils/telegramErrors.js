@@ -23,3 +23,7 @@ export function getBroadcastRetryDelay(error, attempt) {
   const safeAttempt = Math.max(1, Math.min(10, Number(attempt) || 1));
   return Math.min(900, 15 * (2 ** (safeAttempt - 1)));
 }
+
+export function getTelegramErrorMessage(error) {
+  return String(error?.description || error?.message || 'Telegram delivery failed').slice(0, 500);
+}
