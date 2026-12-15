@@ -17,12 +17,11 @@ This runbook applies to the professional-audit branch and its versioned PostgreS
 
 1. Inspect Neon backup retention and point-in-time recovery (PITR) settings in the provider dashboard.
 2. Create a named pre-release backup/restore point using the provider-supported method.
-3. Restore that point into a separate staging database.
-4. Verify that the restored database is reachable and that representative tables and row counts match the production inventory.
-5. Record the restore timestamp, database identifier, operator, and verification outcome in the release record. Do not record credentials.
-6. If a restore cannot be completed and verified, stop. Do not deploy.
+3. Do **not** clone or restore production data into staging. The staging database must be a separate, empty database/project with separate credentials.
+4. Record the backup point metadata and PITR configuration evidence in the release record. Do not record credentials.
+5. Explicitly record that a production-data restore rehearsal was intentionally skipped. This leaves restore execution and recovery-time behavior unverified; the release owner must acknowledge that residual risk before production migration.
 
-The repository cannot prove provider backup settings or a successful restore.
+The repository cannot prove provider backup settings, backup integrity, or successful restoration. An empty staging database is not a substitute for a restore rehearsal.
 
 ## 3. Legacy data inventory and seed gate
 
@@ -38,14 +37,15 @@ Before any manual backfill:
 
 ## 4. Staging migration rehearsal
 
-Use a restored staging copy, not production.
+Use a separate, empty staging database, not production and not a production-data clone.
 
 1. Deploy the exact candidate commit to a staging Render service configured with the staging Neon URL and a dedicated test Telegram bot token.
 2. Run the normal application startup path. It runs versioned migrations before seed checks and before accepting Telegram updates.
 3. Verify migration versions `001_initial_schema` through `008_admin_roles` in `schema_migrations`.
 4. Verify that a second application instance/startup safely skips already-applied migrations and does not duplicate seed data.
-5. Confirm the legacy seed review marker behavior on a copy of a legacy-style database.
+5. Exercise the legacy seed review-marker logic with synthetic test fixtures only; do not import production rows or production backups.
 6. Test rollback behavior in staging. Do not assume that reverting application code automatically reverses database migrations; prefer a tested fix-forward plan unless backward compatibility has been proven.
+7. Record the scope limitation: this rehearsal validates clean-schema migrations and application behavior, but does not prove compatibility with existing production rows, legacy constraints, or production data volume.
 
 ## 5. Queue and worker preflight
 
@@ -104,7 +104,7 @@ Record these items before production release:
 
 | Gate | Required evidence | Status |
 |---|---|---|
-| Backup/PITR | Provider settings + verified restore | Pending |
+| Backup/PITR | Provider settings + named backup point; restore rehearsal intentionally skipped and risk acknowledged | Pending |
 | Production data inventory | Reviewed row counts and legacy seed plan | Pending |
 | Staging rehearsal | Migration + functional test report | Pending |
 | Queue preflight | Broadcast and support outbox reviewed | Pending |
