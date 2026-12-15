@@ -30,3 +30,12 @@ test('canAdmin uses the resolved permission callback and supports legacy super-a
   assert.equal(canAdmin({ isAdmin: true }, 'content.manage'), true);
   assert.equal(canAdmin({ isAdmin: false }, 'content.manage'), false);
 });
+
+
+test('prototype property names are rejected as unknown administrator roles', () => {
+  for (const role of ['toString', 'constructor', '__proto__']) {
+    assert.deepEqual(getAdminPermissions(role), []);
+    assert.equal(hasAdminPermission(role, 'admin.manage'), false);
+    assert.equal(isKnownAdminRole(role), false);
+  }
+});
