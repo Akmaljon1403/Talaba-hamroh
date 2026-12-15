@@ -248,3 +248,16 @@ The student support flow now resolves its recipient list through the shared acti
 - Verified on commit `66d8f4e52b024701ed75a680d71386cca42eeca5`: GitHub Actions run [49463721904](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49463721904) completed successfully. JavaScript syntax checks passed and `npm test` reported **76 passed, 0 failed**.
 
 No production deployment or database migration was performed.
+
+### Telegram HTML and outbound-link hardening
+
+- Added a dedicated audit-log formatter that escapes dynamic values and adds complete entries only; long logs no longer cut through Telegram HTML tags. If older events do not fit, the screen reports how many were omitted.
+- Escaped administrator-managed service titles and instructions before rendering Telegram HTML.
+- Escaped book titles and author names in both book cards and course lists.
+- Stored book and service URLs are now parsed and restricted to HTTP(S), with embedded URL credentials rejected, before they are rendered as Telegram links. Unsafe or malformed legacy links are omitted from clickable output.
+- The admin editor validates `file_url`, `source_url`, and `map_link` values before saving. The book query layer independently validates new book URLs and restricts course values to 1–6.
+- Added regression tests for HTML injection, unsafe URL schemes, embedded credentials, safe URL normalization, audit-log message boundaries, and book input validation.
+
+**Verification:** GitHub Actions run [49464349117](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464349117) for commit `9b808540da2dc8363aeb1c5c60ba3c0f37eadeab` completed successfully. JavaScript syntax checks passed; `npm test` reported **86 passed, 0 failed**.
+
+These changes are limited to the audit branch. No production deployment or database migration was performed.
