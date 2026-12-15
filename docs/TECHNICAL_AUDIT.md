@@ -297,3 +297,11 @@ The correction is branch-only. It has not been run against production Neon.
 - Added an integration-style worker test that simulates a Telegram 429 response and verifies the retry delay/error are persisted and the advisory-lock connection is released.
 
 **Verification:** GitHub Actions run [49465242062](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465242062) for commit `edbe4cebae75e0137078fd85a1917429d94ee39e` completed successfully. Production dependency audit found **0 vulnerabilities**; JavaScript syntax checks passed; **97 tests passed, 0 failed**.
+
+### Administrator role privacy boundary
+
+- Support-notification recipients are now selected from current database roles, not the 30-second authorization cache. Only bootstrap super-admins and managed roles with `support.manage` receive private student support notifications; `viewer` is excluded.
+- Positive cached managed-admin roles are revalidated against PostgreSQL on every update from that administrator. A downgrade or revocation performed on another Render instance therefore fails closed on the next update rather than remaining authorized for the full cache TTL. Newly granted roles may still take up to the cache TTL to appear on another instance.
+- Added regression tests proving viewers are excluded, administrators/moderators remain eligible, and bootstrap recipients are deduplicated.
+
+**Verification:** GitHub Actions run [49465453344](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465453344) for commit `41580fb6672f1d8ecd55e65cd1eb22c1a048edcb` completed successfully: production dependency audit found **0 vulnerabilities**, syntax checks passed, and **99 tests passed, 0 failed**.
