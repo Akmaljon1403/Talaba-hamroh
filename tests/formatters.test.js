@@ -165,3 +165,14 @@ test('six compact catalog items remain within Telegram message limits', () => {
   }, index)).join('');
   assert.ok(text.length < 4096);
 });
+
+
+test('formatLibraryBookListItem explains when a safe URL exceeds display limits', () => {
+  const item = formatLibraryBookListItem({
+    title: 'Book',
+    author: 'Author',
+    file_url: 'https://example.org/' + 'x'.repeat(300)
+  }, 0);
+  assert.match(item, /Havola juda uzun/);
+  assert.doesNotMatch(item, /href=/);
+});
