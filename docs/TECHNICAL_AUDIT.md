@@ -319,3 +319,11 @@ The correction is branch-only. It has not been run against production Neon.
 - Fixed `getActiveAnnouncements` so a request for one audience returns only global announcements plus those addressed to that audience; it no longer returns every active announcement regardless of `target_audience`.
 - Audience values are constrained to a safe slug format, and result limits are clamped to 1–50.
 - Added tests for audience filtering, invalid audience fallback, and limit bounds.
+
+### Final Telegram content-size and audience checks
+
+- Managed administrator lists are capped to a readable first page with a remainder count; names and role labels are escaped and bounded.
+- Book detail cards now bound title, author, subject, source, and link output after escaping, so pathological catalog values cannot exceed Telegram's message-size limit.
+- Active-announcement audience filtering and input bounds are covered by dedicated tests.
+
+**Verification:** GitHub Actions run [49465996514](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49465996514) for commit `b47500d361e1456a2885170e288298a1aacc63f5` completed successfully. It reported **103 passed, 0 failed**, JavaScript syntax checks passed, and **0 production dependency vulnerabilities**.
