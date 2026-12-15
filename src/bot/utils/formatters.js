@@ -118,23 +118,23 @@ export function formatTeacherCard(teacher) {
 }
 
 export function formatBookCard(book) {
-  let text = `📖 <b>${escapeHtml(book.title)}</b>\n`;
+  let text = `📖 <b>${escapeHtmlLimited(book.title, 180)}</b>\n`;
   if (book.author) {
-    text += `✍️ <b>Muallif:</b> ${escapeHtml(book.author)}\n`;
+    text += `✍️ <b>Muallif:</b> ${escapeHtmlLimited(book.author, 120)}\n`;
   }
   if (book.subject_name) {
-    text += `📚 <b>Fan:</b> ${escapeHtml(book.subject_name)}\n`;
+    text += `📚 <b>Fan:</b> ${escapeHtmlLimited(book.subject_name, 120)}\n`;
   }
   if (book.course) {
     text += `🎓 <b>Kurs:</b> ${book.course}-kurs\n`;
   }
   const safeUrl = getSafeHttpUrl(book.file_url);
-  if (safeUrl) {
+  if (safeUrl && escapeHtml(safeUrl).length <= 1000) {
     text += `\n📥 <a href="${escapeHtml(safeUrl)}">Kitobni o'qish / yuklab olish</a>\n`;
   } else {
-    text += '\n⚠️ Kitob havolasi hozircha mavjud emas yoki xavfsiz emas.\n';
+    text += '\n⚠️ Kitob havolasi mavjud emas yoki ko‘rsatish uchun juda uzun.\n';
   }
-  text += `\n🔗 <i>Manba: ${escapeHtml(book.source || 'FJSTI ARM')}</i>`;
+  text += `\n🔗 <i>Manba: ${escapeHtmlLimited(book.source || 'FJSTI ARM', 120)}</i>`;
   return text;
 }
 
