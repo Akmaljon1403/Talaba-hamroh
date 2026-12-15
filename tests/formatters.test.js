@@ -144,3 +144,24 @@ test('formatLibraryBookListItem bounds unusually long catalog fields', () => {
   assert.ok(item.includes('T'.repeat(100)));
   assert.ok(item.includes('A'.repeat(80)));
 });
+
+
+test('formatServiceCard stays within Telegram limits for escaped oversized content', () => {
+  const card = formatServiceCard({
+    title: 'T'.repeat(1800),
+    content: '&'.repeat(3500),
+    source_url: 'https://example.org/' + 'x'.repeat(900),
+    updated_at: '2026-12-15T00:00:00.000Z'
+  });
+  assert.ok(card.length < 4096);
+  assert.match(card, /Matnning qolgan qismi hajm cheklovi sabab ko‘rsatilmagan/);
+});
+
+test('six compact catalog items remain within Telegram message limits', () => {
+  const text = Array.from({ length: 6 }, (_, index) => formatLibraryBookListItem({
+    title: '&'.repeat(500),
+    author: '<'.repeat(500),
+    file_url: 'https://example.org/' + 'x'.repeat(300)
+  }, index)).join('');
+  assert.ok(text.length < 4096);
+});
