@@ -139,8 +139,8 @@ export function formatServiceCard(service) {
 }
 
 export function formatLibraryBookListItem(book, index) {
-  const title = escapeHtml(book.title);
-  const author = escapeHtml(book.author || 'FJSTI ARM');
+  const title = escapeHtml(String(book.title || 'Nomsiz kitob').slice(0, 100));
+  const author = escapeHtml(String(book.author || 'FJSTI ARM').slice(0, 80));
   const safeUrl = getSafeHttpUrl(book.file_url);
   const download = safeUrl
     ? `<a href="${escapeHtml(safeUrl)}">Elektron nusxa</a>`
