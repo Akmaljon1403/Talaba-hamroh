@@ -1,6 +1,6 @@
 import { getPool, query } from '../pool.js';
 import { isAdmin, config } from '../../config/env.js';
-import { ADMIN_ROLES, isKnownAdminRole } from '../../bot/utils/adminPermissions.js';
+import { ADMIN_ROLES, hasAdminPermission, isKnownAdminRole } from '../../bot/utils/adminPermissions.js';
 import { insertAdminAuditEvent } from './adminAudit.js';
 
 let roleCache = new Map();
@@ -50,9 +50,17 @@ export async function listManagedAdmins() {
   return result.rows.filter(row => Number.isSafeInteger(Number(row.telegram_id)) && Number(row.telegram_id) > 0 && !isAdmin(Number(row.telegram_id)) && isKnownAdminRole(row.role) && row.role !== ADMIN_ROLES.SUPER_ADMIN);
 }
 
+export function getSupportNotificationAdminIds(bootstrapAdminIds, managedRoles) {
+  const eligibleManagedIds = [...managedRoles.entries()]
+    .filter(([, role]) => hasAdminPermission(role, 'support.manage'))
+    .map(([telegramId]) => Number(telegramId));
+  return [...new Set([...bootstrapAdminIds.map(Number), ...eligibleManagedIds])]
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
+}
+
 export async function listActiveAdminIds() {
   await ensureRoleCache();
-  return [...new Set([...config.adminIds, ...roleCache.keys()])];
+  return getSupportNotificationAdminIds(config.adminIds, roleCache);
 }
 
 export async function grantAdminRole({ actorId, targetId, role, fullName = null }, poolOverride = null) {
