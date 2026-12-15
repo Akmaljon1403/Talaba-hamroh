@@ -277,3 +277,13 @@ The correction is branch-only. It has not been run against production Neon.
 - Added an explicit `npm audit --omit=dev --audit-level=high` step to the single Node.js CI workflow.
 - The workflow now fails if production dependencies contain a high- or critical-severity advisory.
 - GitHub Actions run [49464588538](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464588538) on commit `7b19547bbff951fd467a275796d0a9e03aca54a0` completed successfully: dependency audit found **0 vulnerabilities**, syntax checks passed, and **88 tests passed with 0 failures**.
+
+### Library pagination and Telegram message-size protection
+
+- Course-based electronic-library listings now use six-item pages, stable title/ID ordering, a bounded SQL `LIMIT/OFFSET` query, and previous/next navigation.
+- Requested page numbers are clamped to the available range, and course IDs are validated before querying.
+- Long book titles/authors and service content are safely bounded after HTML escaping, preventing large catalog rows or escaped ampersands/markup from exceeding Telegram's message limit.
+- Long service content displays an explicit notice when the remaining text is omitted; unsafe or oversized catalog URLs are not rendered as clickable links.
+- Added tests for pagination boundaries, stable ordering, invalid courses, escaped output length, and Telegram message-size limits.
+
+**Verification:** GitHub Actions run [49464909129](https://github.com/Akmaljon1403/Talaba-hamroh/actions/runs/49464909129) for commit `692cbe3f58806b8407750dc8eb21134620db9e20` completed successfully. The CI dependency audit, JavaScript syntax checks, and all **94 tests** passed; **0 vulnerabilities** were reported by the production dependency audit.
