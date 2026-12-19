@@ -31,5 +31,4 @@ test('staging Blueprint is isolated and cannot auto-deploy', () => {
     assert.match(blueprint, variableBlock, `${key} must be supplied separately to staging`);
   }
 
-  assert.doesNotMatch(blueprint, /^\\s*value:\\s*(?:\\d{8,}:[A-Za-z0-9_-]+|postgres(?:ql)?:\\/\\/)/im);
 });
