@@ -1,5 +1,9 @@
 import { InlineKeyboard } from 'grammy';
-import { query } from '../../db/pool.js';
+import { query, getPool } from '../../db/pool.js';
+import { insertAdminAuditEvent } from '../../db/queries/adminAudit.js';
+import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
+import { canAdmin } from '../utils/adminPermissions.js';
+import { getSafeHttpUrl } from '../utils/search.js';
 
 const PAGE_SIZE = 8;
 
@@ -111,8 +115,6 @@ const ENTITIES = {
   }
 };
 
-const EDIT_STATES = new Map();
-
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -145,6 +147,12 @@ export function normalizeAdminEditValue(type, fieldKey, rawValue) {
   if (!value || value === '-') return null;
   const maxLength = fieldKey === 'content' || fieldKey === 'description' ? 3500 : 1800;
   if (value.length > maxLength) throw new Error('Matn juda uzun. Iltimos, qisqaroq qiymat kiriting.');
+
+  if (['file_url', 'source_url', 'map_link'].includes(fieldKey)) {
+    const safeUrl = getSafeHttpUrl(value);
+    if (!safeUrl) throw new Error('Havola faqat xavfsiz HTTP yoki HTTPS manzil bo‘lishi kerak.');
+    return safeUrl;
+  }
 
   if ((entity.numericFields || []).includes(fieldKey)) {
     if (!/^-?\d+$/.test(value)) throw new Error('Bu maydon uchun butun son kiriting.');
@@ -188,11 +196,14 @@ async function deliver(ctx, text, keyboard) {
 }
 
 function requireAdmin(ctx) {
-  return Boolean(ctx.isAdmin && ctx.from?.id);
+  return Boolean(canAdmin(ctx, 'content.manage') && ctx.from?.id);
 }
 
 export async function handleAdminEditData(ctx) {
-  if (ctx.callbackQuery && ctx.from?.id) EDIT_STATES.delete(ctx.from.id);
+  if (ctx.callbackQuery && ctx.from?.id) {
+    await deleteWorkflowState(ctx.from.id, 'admin_edit');
+    await deleteWorkflowState(ctx.from.id);
+  }
   if (!requireAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     else await ctx.reply('⛔️ Bu bo‘lim faqat adminlar uchun.');
@@ -206,7 +217,7 @@ export async function handleAdminEditData(ctx) {
 }
 
 export async function handleAdminEditList(ctx, type, requestedPage = 1) {
-  if (ctx.callbackQuery && ctx.from?.id) EDIT_STATES.delete(ctx.from.id);
+  if (ctx.callbackQuery && ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin_edit');
   if (!requireAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
@@ -257,7 +268,7 @@ export async function handleAdminEditList(ctx, type, requestedPage = 1) {
 }
 
 export async function handleAdminEditRecord(ctx, type, id) {
-  if (ctx.callbackQuery && ctx.from?.id) EDIT_STATES.delete(ctx.from.id);
+  if (ctx.callbackQuery && ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin_edit');
   if (!requireAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
@@ -317,7 +328,10 @@ export async function handleAdminEditField(ctx, type, id, fieldKey) {
     const record = await getRecord(type, id);
     if (!record) throw new Error('Yozuv topilmadi.');
 
-    EDIT_STATES.set(ctx.from.id, { entity: type, id: Number(id), field: fieldKey });
+    await deleteWorkflowState(ctx.from.id, 'admin');
+    await deleteWorkflowState(ctx.from.id, 'support');
+    await deleteWorkflowState(ctx.from.id, 'feedback');
+    await setWorkflowState(ctx.from.id, { scope: 'admin_edit', entity: type, id: Number(id), field: fieldKey });
     const currentValue = shorten(record[fieldKey], 500);
     const text = '✏️ <b>' + escapeHtml(entity.label) + ' · #' + id + '</b>\n' +
       '<b>Maydon:</b> ' + escapeHtml(field.label) + '\n' +
@@ -341,19 +355,19 @@ export async function handleAdminEditCancel(ctx) {
     return;
   }
 
-  const state = EDIT_STATES.get(ctx.from.id);
-  EDIT_STATES.delete(ctx.from.id);
+  const state = await getWorkflowState(ctx.from.id, 'admin_edit');
+  await deleteWorkflowState(ctx.from.id, 'admin_edit');
   if (state) await handleAdminEditRecord(ctx, state.entity, state.id);
   else await handleAdminEditData(ctx);
 }
 
 export async function processAdminEditInput(ctx) {
   const userId = ctx.from?.id;
-  const state = userId ? EDIT_STATES.get(userId) : null;
-  if (!state) return false;
+  const state = userId ? (ctx.workflowStates ? ctx.workflowStates.admin_edit : await getWorkflowState(userId, 'admin_edit')) : null;
+  if (!state || state.scope !== 'admin_edit') return false;
 
-  if (!ctx.isAdmin) {
-    EDIT_STATES.delete(userId);
+  if (!canAdmin(ctx, 'content.manage')) {
+    await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply('⛔️ Admin ruxsati topilmadi. Tahrirlash bekor qilindi.');
     return true;
   }
@@ -363,7 +377,7 @@ export async function processAdminEditInput(ctx) {
   const text = rawValue.trim();
 
   if (text === '/cancel' || text === '❌ Bekor qilish') {
-    EDIT_STATES.delete(userId);
+    await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply('Tahrirlash bekor qilindi.');
     return true;
   }
@@ -374,13 +388,31 @@ export async function processAdminEditInput(ctx) {
     if (!field) throw new Error('Tahrirlanadigan maydon topilmadi.');
     const value = normalizeAdminEditValue(state.entity, state.field, text);
     const setClause = '"' + state.field + '" = $1' + (entity.updatedAt ? ', updated_at = CURRENT_TIMESTAMP' : '');
-    const result = await query(
-      'UPDATE ' + entity.table + ' SET ' + setClause + ' WHERE id = $2 RETURNING id, ' + entity.titleField + ' AS item_title',
-      [value, state.id]
-    );
-    if (!result.rowCount) throw new Error('Yozuv topilmadi yoki yangilanmadi.');
+    const client = await getPool().connect();
+    let result;
+    try {
+      await client.query('BEGIN');
+      result = await client.query(
+        'UPDATE ' + entity.table + ' SET ' + setClause + ' WHERE id = $2 RETURNING id, ' + entity.titleField + ' AS item_title',
+        [value, state.id]
+      );
+      if (!result.rowCount) throw new Error('Yozuv topilmadi yoki yangilanmadi.');
+      await insertAdminAuditEvent(client, {
+        actorId: userId,
+        action: 'content.record_updated',
+        targetType: state.entity,
+        targetId: result.rows[0].id,
+        metadata: { entity: state.entity, field: state.field }
+      });
+      await client.query('COMMIT');
+    } catch (transactionError) {
+      try { await client.query('ROLLBACK'); } catch (rollbackError) { console.error('[ADMIN EDIT] Rollback failed:', rollbackError.message); }
+      throw transactionError;
+    } finally {
+      client.release();
+    }
 
-    EDIT_STATES.delete(userId);
+    await deleteWorkflowState(userId, 'admin_edit');
     await ctx.reply(
       '✅ <b>Ma’lumot saqlandi.</b>\n' +
       'Bo‘lim: ' + escapeHtml(entity.label) + '\n' +

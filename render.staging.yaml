@@ -1,0 +1,22 @@
+# Staging-only Render Blueprint.
+# Deploy this file as a separate Blueprint using the path render.staging.yaml.
+# Never attach production BOT_TOKEN or DATABASE_URL to this service.
+services:
+  - type: web
+    name: fjsti-talaba-hamroh-staging
+    runtime: node
+    plan: free
+    branch: chore/professional-audit
+    autoDeployTrigger: off
+    healthCheckPath: /health
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_TELEGRAM_IDS
+        sync: false

@@ -1,13 +1,20 @@
 import { InlineKeyboard } from 'grammy';
 import { query } from '../../db/pool.js';
-import { config } from '../../config/env.js';
+import {
+  enqueueSupportMessage,
+  closeSupportConversationAndQueueNotification
+} from '../../db/queries/supportOutbox.js';
 import { getMainKeyboard, getCancelKeyboard } from '../keyboards/main.js';
+import { canAdmin } from '../utils/adminPermissions.js';
+import { listActiveAdminIds } from '../../db/queries/admins.js';
+import {
+  setWorkflowState,
+  getWorkflowState,
+  deleteWorkflowState
+} from '../../db/queries/workflowStates.js';
 
 const SUPPORT_MAX_LENGTH = 2500;
 const ADMIN_REPLY_MAX_LENGTH = 3500;
-
-// In-memory input mode; conversation records themselves are persisted in PostgreSQL.
-const supportStates = new Map();
 
 export function escapeSupportHtml(value) {
   return String(value ?? '')
@@ -15,6 +22,17 @@ export function escapeSupportHtml(value) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+export function escapeSupportHtmlLimited(value, maxOutputLength = 450) {
+  const raw = String(value ?? '');
+  let output = '';
+  for (const character of raw) {
+    const escaped = escapeSupportHtml(character);
+    if (output.length + escaped.length > maxOutputLength) return output + '…';
+    output += escaped;
+  }
+  return output;
 }
 
 export function sanitizeSupportMessage(rawValue, maxLength = SUPPORT_MAX_LENGTH) {
@@ -72,10 +90,15 @@ async function getOrCreateConversation(ctx) {
 }
 
 function supportKeyboard(conversationId) {
-  return new InlineKeyboard()
-    .text('↩️ Javob yozish', `support_reply:${conversationId}`)
-    .text('✅ Suhbatni yopish', `support_close:${conversationId}`).row()
-    .text('📂 Suhbatni ochish', `support_view:${conversationId}`);
+  return {
+    inline_keyboard: [
+      [
+        { text: '↩️ Javob yozish', callback_data: `support_reply:${conversationId}` },
+        { text: '✅ Suhbatni yopish', callback_data: `support_close:${conversationId}` }
+      ],
+      [{ text: '📂 Suhbatni ochish', callback_data: `support_view:${conversationId}` }]
+    ]
+  };
 }
 
 async function getStudentDetails(conversation) {
@@ -94,64 +117,55 @@ function buildStudentProfile(conversation, details = {}) {
   const username = conversation.username ? '@' + conversation.username : 'username ko‘rsatilmagan';
   const lines = [
     '👤 <b>Talaba ma’lumotlari</b>',
-    `Ism: ${escapeSupportHtml(name)}`,
-    `Username: ${escapeSupportHtml(username)}`,
+    `Ism: ${escapeSupportHtmlLimited(name, 100)}`,
+    `Username: ${escapeSupportHtmlLimited(username, 80)}`,
     `Telegram ID: <code>${conversation.user_id}</code>`
   ];
-  if (details.faculty_name) lines.push(`Fakultet: ${escapeSupportHtml(details.faculty_name)}`);
-  if (details.course) lines.push(`Kurs: ${escapeSupportHtml(details.course)}`);
-  if (details.group_name) lines.push(`Guruh: ${escapeSupportHtml(details.group_name)}`);
+  if (details.faculty_name) lines.push(`Fakultet: ${escapeSupportHtmlLimited(details.faculty_name, 120)}`);
+  if (details.course) lines.push(`Kurs: ${escapeSupportHtmlLimited(details.course, 20)}`);
+  if (details.group_name) lines.push(`Guruh: ${escapeSupportHtmlLimited(details.group_name, 60)}`);
   return lines.join('\n');
 }
 
-async function sendAdminNotification(ctx, conversation, messageText, isNew = false) {
-  const allAdminIds = config.adminIds;
-  if (!allAdminIds.length) return 0;
+function buildStudentProfileText(conversation, details = {}) {
+  const name = getUserName(conversation);
+  const username = conversation.username ? '@' + conversation.username : 'username ko‘rsatilmagan';
+  const lines = [
+    '👤 Talaba ma’lumotlari',
+    `Ism: ${name}`,
+    `Username: ${username}`,
+    `Telegram ID: ${conversation.user_id}`
+  ];
+  if (details.faculty_name) lines.push(`Fakultet: ${details.faculty_name}`);
+  if (details.course) lines.push(`Kurs: ${details.course}`);
+  if (details.group_name) lines.push(`Guruh: ${details.group_name}`);
+  return lines.join('\n');
+}
+
+async function buildAdminDeliveries(conversation, messageText, isNew = false, adminIds = null) {
+  const allAdminIds = adminIds || await listActiveAdminIds();
+  if (!allAdminIds.length) return [];
 
   const details = await getStudentDetails(conversation);
-  const profile = buildStudentProfile(conversation, details);
+  const profile = buildStudentProfileText(conversation, details);
   const title = isNew
-    ? `🆘 <b>Yangi yordam so‘rovi #${conversation.id}</b>`
-    : `💬 <b>Yordam suhbatida yangi xabar #${conversation.id}</b>`;
-  const body = `${title}\n\n${profile}\n\n<b>Talaba xabari:</b>\n${escapeSupportHtml(messageText)}`;
-  const preferred = conversation.assigned_admin_id
-    ? [Number(conversation.assigned_admin_id)]
-    : allAdminIds;
-  let delivered = 0;
+    ? `🆘 Yangi yordam so‘rovi #${conversation.id}`
+    : `💬 Yordam suhbatida yangi xabar #${conversation.id}`;
+  const body = `${title}\n\n${profile}\n\nTalaba xabari:\n${messageText}`;
+  const assignedAdminId = conversation.assigned_admin_id
+    ? Number(conversation.assigned_admin_id)
+    : null;
+  const primaryIds = assignedAdminId ? [assignedAdminId] : allAdminIds;
+  const fallbackIds = assignedAdminId
+    ? allAdminIds.filter((adminId) => Number(adminId) !== assignedAdminId)
+    : [];
 
-  for (const adminId of preferred) {
-    try {
-      await ctx.api.sendMessage(adminId, body, {
-        parse_mode: 'HTML',
-        reply_markup: supportKeyboard(conversation.id)
-      });
-      delivered++;
-    } catch (error) {
-      console.warn(`[SUPPORT] Admin notification failed for adminId=${adminId}: ${error.message}`);
-    }
-  }
-
-  // If the assigned administrator cannot receive messages, release the assignment
-  // and let another configured administrator pick up the request.
-  if (!delivered && conversation.assigned_admin_id) {
-    await query(
-      'UPDATE support_conversations SET assigned_admin_id = NULL WHERE id = $1 AND status = \'open\'',
-      [conversation.id]
-    );
-    for (const adminId of allAdminIds) {
-      try {
-        await ctx.api.sendMessage(adminId, body, {
-          parse_mode: 'HTML',
-          reply_markup: supportKeyboard(conversation.id)
-        });
-        delivered++;
-      } catch (error) {
-        console.warn(`[SUPPORT] Fallback notification failed for adminId=${adminId}: ${error.message}`);
-      }
-    }
-  }
-
-  return delivered;
+  return primaryIds.map((recipientId) => ({
+    recipientId,
+    messageText: body,
+    replyMarkup: supportKeyboard(conversation.id),
+    fallbackRecipientIds: fallbackIds
+  }));
 }
 
 export async function handleSupportPrompt(ctx) {
@@ -163,14 +177,16 @@ export async function handleSupportPrompt(ctx) {
     return;
   }
 
-  if (!config.adminIds.length) {
+  const activeAdminIds = await listActiveAdminIds();
+  if (!activeAdminIds.length) {
     await ctx.reply('Hozirda administratorlar sozlanmagan. Iltimos, keyinroq qayta urinib ko‘ring.');
     return;
   }
 
   try {
     const existing = await findOpenConversation(userId);
-    supportStates.set(userId, { mode: 'user' });
+    await deleteWorkflowState(userId);
+    await setWorkflowState(userId, { scope: 'support', mode: 'user' });
     const text = existing
       ? `🆘 <b>Administrator bilan suhbatingiz ochiq (#${existing.id}).</b>\n\nXabaringizni yozing — bot uni administratorga yetkazadi. Suhbatni davom ettirish yoki undan chiqish uchun shu yerdan foydalanishingiz mumkin.\n\n🔒 Administrator siz haqingizdagi ma’lumotlarni (ism, username va Telegram ID) ko‘radi. Uning shaxsiy akkaunti va Telegram IDsi sizga ko‘rsatilmaydi.\n\nBekor qilish: /cancel`
       : '🆘 <b>Administratordan yordam so‘rash</b>\n\nSavolingiz yoki muammoingizni bitta xabar qilib yozing. Bot uni administratorlarga yetkazadi. Suhbat davomida javoblarni shu bot orqali olasiz.\n\n🔒 Administrator siz haqingizdagi ma’lumotlarni (ism, username va Telegram ID) ko‘radi. Administratorning shaxsiy akkaunti va Telegram IDsi sizga ko‘rsatilmaydi.\n\nXabarni yuboring. Bekor qilish: /cancel';
@@ -182,7 +198,7 @@ export async function handleSupportPrompt(ctx) {
 }
 
 export async function handleAdminSupportInbox(ctx) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
   }
@@ -218,7 +234,7 @@ export async function handleAdminSupportInbox(ctx) {
 }
 
 export async function handleSupportView(ctx, conversationId) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu bo‘lim faqat adminlar uchun.', { show_alert: true });
     return;
   }
@@ -245,7 +261,7 @@ export async function handleSupportView(ctx, conversationId) {
   } else {
     text += messages.rows.reverse().map((message) => {
       const role = message.sender_role === 'admin' ? '🛡 Administrator' : '👤 Talaba';
-      const safeText = escapeSupportHtml(String(message.message_text).slice(0, 450));
+      const safeText = escapeSupportHtmlLimited(message.message_text, 450);
       return `\n<b>${role}:</b> ${safeText}`;
     }).join('\n');
   }
@@ -257,12 +273,12 @@ export async function handleSupportView(ctx, conversationId) {
   }
   keyboard.text('⬅️ Ochiq so‘rovlar', 'admin_support_inbox').text('⚙️ Admin paneli', 'admin_panel');
 
-  await ctx.editMessageText(text.slice(0, 4000), { parse_mode: 'HTML', reply_markup: keyboard });
+  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: keyboard });
   await ctx.answerCallbackQuery();
 }
 
 export async function handleSupportReply(ctx, conversationId) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu amal faqat adminlar uchun.', { show_alert: true });
     return;
   }
@@ -277,7 +293,9 @@ export async function handleSupportReply(ctx, conversationId) {
     return;
   }
 
-  supportStates.set(ctx.from.id, { mode: 'admin_reply', conversationId: Number(conversationId) });
+  // Only one text-entry workflow is active per administrator at a time.
+  await deleteWorkflowState(ctx.from.id);
+  await setWorkflowState(ctx.from.id, { scope: 'support', mode: 'admin_reply', conversationId: Number(conversationId) });
   await ctx.answerCallbackQuery();
   await ctx.reply(
     `↩️ <b>#${conversationId} suhbatiga javob yozish</b>\n\nYuboradigan matningizni yozing. Talaba javobni botdan oladi; sizning shaxsiy akkauntingiz ko‘rsatilmaydi.\n\nBekor qilish: /cancel`,
@@ -286,50 +304,34 @@ export async function handleSupportReply(ctx, conversationId) {
 }
 
 export async function handleSupportClose(ctx, conversationId) {
-  if (!ctx.isAdmin) {
+  if (!canAdmin(ctx, 'support.manage')) {
     if (ctx.callbackQuery) await ctx.answerCallbackQuery('Bu amal faqat adminlar uchun.', { show_alert: true });
     return;
   }
 
-  const result = await query(
-    `UPDATE support_conversations
-        SET status = 'closed', closed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1 AND status = 'open'
-      RETURNING user_id`,
-    [conversationId]
-  );
-  if (!result.rowCount) {
-    await ctx.answerCallbackQuery('Suhbat allaqachon yopilgan yoki topilmadi.', { show_alert: true });
-    return;
-  }
-
-  for (const [userId, state] of supportStates.entries()) {
-    if (state.mode === 'user' && Number(userId) === Number(result.rows[0].user_id)) {
-      supportStates.delete(userId);
-    }
-    if (state.mode === 'admin_reply' && state.conversationId === Number(conversationId)) {
-      supportStates.delete(userId);
-    }
-  }
-
   try {
-    await ctx.api.sendMessage(
-      result.rows[0].user_id,
-      '✅ <b>Administrator yordam suhbatini yakunladi.</b> Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.',
-      { parse_mode: 'HTML', reply_markup: getMainKeyboard(result.rows[0].user_id) }
+    const closed = await closeSupportConversationAndQueueNotification(
+      conversationId,
+      '✅ Administrator yordam suhbatini yakunladi. Yana yordam kerak bo‘lsa, «🆘 Administratordan yordam» tugmasini bosing.',
+      ctx.from.id
     );
+    if (!closed) {
+      await ctx.answerCallbackQuery('Suhbat allaqachon yopilgan yoki topilmadi.', { show_alert: true });
+      return;
+    }
+    await ctx.answerCallbackQuery('Suhbat yopildi. Bildirishnoma yuborish navbatiga qo‘yildi.');
   } catch (error) {
-    console.warn('[SUPPORT] Could not notify user about closed conversation:', error.message);
+    console.error('[SUPPORT] Failed to close conversation and queue notification:', error.message);
+    await ctx.answerCallbackQuery('Suhbatni yopishda xatolik yuz berdi. Qayta urinib ko‘ring.', { show_alert: true });
   }
-
-  await ctx.answerCallbackQuery('Suhbat yopildi.');
 }
 
 export async function cancelSupportMode(ctx) {
   const userId = ctx.from?.id;
-  if (!userId || !supportStates.has(userId)) return false;
-  const state = supportStates.get(userId);
-  supportStates.delete(userId);
+  if (!userId) return false;
+  const state = ctx.workflowStates ? ctx.workflowStates.support : await getWorkflowState(userId, 'support');
+  if (!state || state.scope !== 'support') return false;
+  await deleteWorkflowState(userId, 'support');
   const message = state.mode === 'admin_reply'
     ? 'Javob yozish bekor qilindi. Suhbat o‘z holicha ochiq qoldi.'
     : 'Yordam yozish rejimidan chiqdingiz. Murojaatingiz bo‘lsa, «🆘 Administratordan yordam» tugmasi orqali davom ettiring.';
@@ -339,7 +341,8 @@ export async function cancelSupportMode(ctx) {
 
 export async function processSupportMessage(ctx) {
   const userId = ctx.from?.id;
-  const state = userId ? supportStates.get(userId) : null;
+  const storedState = userId ? (ctx.workflowStates ? ctx.workflowStates.support : await getWorkflowState(userId, 'support')) : null;
+  const state = storedState?.scope === 'support' ? storedState : null;
   if (!state) return false;
 
   const rawText = ctx.message?.text;
@@ -351,6 +354,12 @@ export async function processSupportMessage(ctx) {
   }
 
   if (state.mode === 'admin_reply') {
+    if (!canAdmin(ctx, 'support.manage')) {
+      await deleteWorkflowState(userId, 'support');
+      await ctx.reply('⛔️ Admin ruxsati topilmadi. Javob yozish rejimi bekor qilindi.');
+      return true;
+    }
+
     let messageText;
     try {
       messageText = sanitizeSupportMessage(rawText, ADMIN_REPLY_MAX_LENGTH);
@@ -367,35 +376,32 @@ export async function processSupportMessage(ctx) {
       [state.conversationId, userId]
     );
     if (!claim.rowCount) {
-      supportStates.delete(userId);
+      await deleteWorkflowState(userId, 'support');
       await ctx.reply('Bu suhbat yopilgan yoki topilmadi. Javob yozish rejimi tugatildi.');
       return true;
     }
     if (Number(claim.rows[0].assigned_admin_id) !== Number(userId)) {
-      supportStates.delete(userId);
+      await deleteWorkflowState(userId, 'support');
       await ctx.reply('Bu suhbatga boshqa administrator javob berishni boshlagan.');
       return true;
     }
 
     try {
-      await ctx.api.sendMessage(
-        claim.rows[0].user_id,
-        `📩 <b>Administrator javobi:</b>\n\n${escapeSupportHtml(messageText)}`,
-        { parse_mode: 'HTML' }
-      );
-      await query(
-        `INSERT INTO support_messages (conversation_id, sender_role, sender_id, message_text)
-         VALUES ($1, 'admin', $2, $3)`,
-        [state.conversationId, userId, messageText]
-      );
-      await query(
-        'UPDATE support_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1',
-        [state.conversationId]
-      );
-      await ctx.reply('✅ Javob talabaga bot orqali yuborildi. Talabaning javobi shu yerda davom etadi.');
+      await enqueueSupportMessage({
+        conversationId: state.conversationId,
+        senderRole: 'admin',
+        senderId: userId,
+        messageText,
+        actorId: userId,
+        deliveries: [{
+          recipientId: claim.rows[0].user_id,
+          messageText: `📩 Administrator javobi:\n\n${messageText}`,
+        }]
+      });
+      await ctx.reply('✅ Javob saqlandi va talabaga yetkazish navbatiga qo‘yildi. Bot xabarni avtomatik yuboradi.');
     } catch (error) {
-      console.error('[SUPPORT] Failed to deliver administrator reply:', error.message);
-      await ctx.reply('⚠️ Xabarni talabaga yetkazib bo‘lmadi. Talaba botni bloklamaganini tekshiring va qayta urinib ko‘ring.');
+      console.error('[SUPPORT] Failed to queue administrator reply:', error.message);
+      await ctx.reply('⚠️ Javobni saqlash yoki yuborish navbatiga qo‘yishda xatolik yuz berdi. Iltimos, qayta urinib ko‘ring.');
     }
     return true;
   }
@@ -409,31 +415,26 @@ export async function processSupportMessage(ctx) {
       return true;
     }
 
-    if (!config.adminIds.length) {
-      supportStates.delete(userId);
-      await ctx.reply('Administratorlar sozlanmagan. Keyinroq qayta urinib ko‘ring.');
-      return true;
-    }
-
     try {
-      const { conversation, created } = await getOrCreateConversation(ctx);
-      await query(
-        `INSERT INTO support_messages (conversation_id, sender_role, sender_id, message_text)
-         VALUES ($1, 'user', $2, $3)`,
-        [conversation.id, userId, messageText]
-      );
-      const delivered = await sendAdminNotification(ctx, conversation, messageText, created);
-      if (delivered > 0) {
-        await ctx.reply(
-          '✅ <b>Xabaringiz administratorga yetkazildi.</b>\n\nJavob shu bot orqali keladi. Administratorning shaxsiy akkaunti sizga ko‘rsatilmaydi. Suhbatni davom ettirish uchun shu oynaga yozing.',
-          { parse_mode: 'HTML' }
-        );
-      } else {
-        await ctx.reply(
-          '⚠️ Xabaringiz saqlandi, lekin administratorlarga bildirishnoma yetkazilmadi. Administratorlar botni kamida bir marta ochib /start bosgan bo‘lishi kerak. Keyinroq qayta xabar yuboring.',
-          { parse_mode: 'HTML' }
-        );
+      const activeAdminIds = await listActiveAdminIds();
+      if (!activeAdminIds.length) {
+        await deleteWorkflowState(userId, 'support');
+        await ctx.reply('Administratorlar sozlanmagan. Keyinroq qayta urinib ko‘ring.');
+        return true;
       }
+      const { conversation, created } = await getOrCreateConversation(ctx);
+      const deliveries = await buildAdminDeliveries(conversation, messageText, created, activeAdminIds);
+      await enqueueSupportMessage({
+        conversationId: conversation.id,
+        senderRole: 'user',
+        senderId: userId,
+        messageText,
+        deliveries
+      });
+      await ctx.reply(
+        '✅ <b>Xabaringiz saqlandi va administratorlarga yetkazish navbatiga qo‘yildi.</b>\n\nJavob shu bot orqali keladi. Administratorning shaxsiy akkaunti sizga ko‘rsatilmaydi. Suhbatni davom ettirish uchun shu oynaga yozing.',
+        { parse_mode: 'HTML' }
+      );
     } catch (error) {
       console.error('[SUPPORT] Failed to process student message:', error.message);
       await ctx.reply('Yordam xabarini yuborishda xatolik yuz berdi. Iltimos, qayta urinib ko‘ring.');

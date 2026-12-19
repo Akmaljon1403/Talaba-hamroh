@@ -2,6 +2,7 @@ import { Bot } from 'grammy';
 import { config } from '../config/env.js';
 import { authMiddleware } from './middlewares/auth.js';
 import { errorHandler } from './middlewares/errorHandler.js';
+import { getActiveWorkflowStates, deleteWorkflowState } from '../db/queries/workflowStates.js';
 
 import { handleStart, handleHelp, handleCancel } from './handlers/start.js';
 import {
@@ -40,8 +41,7 @@ import {
 } from './handlers/search.js';
 import {
   handleFeedbackPrompt,
-  processFeedbackMessage,
-  feedbackStates
+  processFeedbackMessage
 } from './handlers/feedback.js';
 import {
   handleAdminPanel,
@@ -51,10 +51,14 @@ import {
   handleAdminFeedback,
   handleAdminMarkFeedback,
   handleAdminBroadcastPrompt,
+  handleAdminBroadcastStatus,
+  handleAdminCancelBroadcast,
+  handleAdminManage,
+  handleAdminRolePrompt,
+  handleAdminAuditLog,
   handleAdminAddBookPrompt,
   handleAdminAddTeacherPrompt,
-  processAdminInput,
-  adminActionStates
+  processAdminInput
 } from './handlers/admin.js';
 import {
   handleAdminEditData,
@@ -129,12 +133,41 @@ export function createBot(token = config.botToken) {
   // Auth & tracking middleware
   bot.use(authMiddleware);
 
+  // Load all active text-entry modes in one query instead of querying each handler separately.
+  bot.use(async (ctx, next) => {
+    if (ctx.from?.id && ctx.message?.text !== undefined) {
+      ctx.workflowStates = await getActiveWorkflowStates(ctx.from.id);
+      const menuNavigation = new Set([
+        '🏛 Institut haqida',
+        '📍 Manzil va xonalar',
+        '👨‍🏫 O‘qituvchilar',
+        '📚 Elektron kutubxona',
+        '📅 O‘quv jadvali',
+        '💡 Talaba xizmatlari',
+        '🔍 Qidiruv',
+        '✍️ Fikr bildirish',
+        '🆘 Administratordan yordam',
+        '⚙️ Admin boshqaruvi'
+      ]);
+      if (menuNavigation.has(ctx.message.text)) {
+        await deleteWorkflowState(ctx.from.id);
+        ctx.workflowStates = {};
+      }
+    }
+    await next();
+  });
+
   // Commands
-  bot.command('start', handleStart);
+  bot.command('start', async (ctx) => {
+    if (ctx.from?.id) await deleteWorkflowState(ctx.from.id);
+    await handleStart(ctx);
+  });
   bot.command('help', handleHelp);
   bot.command('cancel', async (ctx) => {
-    if (await cancelSupportMode(ctx)) return;
+    if (await processAdminInput(ctx)) return;
     if (await processAdminEditInput(ctx)) return;
+    if (await cancelSupportMode(ctx)) return;
+    if (await processFeedbackMessage(ctx)) return;
     await handleCancel(ctx);
   });
   bot.command('admin', handleAdminPanel);
@@ -148,18 +181,19 @@ export function createBot(token = config.botToken) {
   bot.hears('💡 Talaba xizmatlari', handleServices);
   bot.hears('🔍 Qidiruv', handleSearchPrompt);
   bot.hears('✍️ Fikr bildirish', handleFeedbackPrompt);
-  bot.hears('🆘 Administratordan yordam', async (ctx) => {
-    if (ctx.from?.id) feedbackStates.delete(ctx.from.id);
-    await handleSupportPrompt(ctx);
-  });
+  bot.hears('🆘 Administratordan yordam', handleSupportPrompt);
   bot.hears('⚙️ Admin boshqaruvi', handleAdminPanel);
   bot.hears('❌ Bekor qilish', async (ctx) => {
+    if (await processAdminInput(ctx)) return;
+    if (await processAdminEditInput(ctx)) return;
     if (await cancelSupportMode(ctx)) return;
+    if (await processFeedbackMessage(ctx)) return;
     await handleCancel(ctx);
   });
 
   // Inline callback query routers
   bot.callbackQuery('menu_home', async (ctx) => {
+    if (ctx.from?.id) await deleteWorkflowState(ctx.from.id);
     await ctx.answerCallbackQuery();
     await handleStart(ctx);
   });
@@ -213,9 +247,10 @@ export function createBot(token = config.botToken) {
 
   // Library callbacks
   bot.callbackQuery('library_main', handleLibrary);
-  bot.callbackQuery(/^lib_course:(\d+)$/, async (ctx) => {
+  bot.callbackQuery(/^lib_course:(\d+)(?::(\d+))?$/, async (ctx) => {
     const course = parseInt(ctx.match[1], 10);
-    await handleLibraryCourse(ctx, course);
+    const page = ctx.match[2] ? parseInt(ctx.match[2], 10) : 1;
+    await handleLibraryCourse(ctx, course, page);
   });
   bot.callbackQuery('search_book_prompt', handleSearchPrompt);
 
@@ -243,6 +278,14 @@ export function createBot(token = config.botToken) {
     await handleAdminMarkFeedback(ctx, feedbackId);
   });
   bot.callbackQuery('admin_broadcast', handleAdminBroadcastPrompt);
+  bot.callbackQuery('admin_broadcast_status', handleAdminBroadcastStatus);
+  bot.callbackQuery('admin_manage', handleAdminManage);
+  bot.callbackQuery('admin_audit_log', handleAdminAuditLog);
+  bot.callbackQuery('admin_role_add', (ctx) => handleAdminRolePrompt(ctx, 'add'));
+  bot.callbackQuery('admin_role_remove', (ctx) => handleAdminRolePrompt(ctx, 'remove'));
+  bot.callbackQuery(/^admin_broadcast_cancel:(\d+)$/, async (ctx) => {
+    await handleAdminCancelBroadcast(ctx, Number(ctx.match[1]));
+  });
   bot.callbackQuery('admin_add_book', handleAdminAddBookPrompt);
   bot.callbackQuery('admin_add_teacher', handleAdminAddTeacherPrompt);
   bot.callbackQuery('admin_support_inbox', handleAdminSupportInbox);
@@ -272,25 +315,20 @@ export function createBot(token = config.botToken) {
     const userId = ctx.from?.id;
     if (!userId) return;
 
-    // Active support chat takes priority over generic search and other text workflows.
-    const supportHandled = await processSupportMessage(ctx);
-    if (supportHandled) return;
+    // Administrator text-entry workflows are persisted and mutually exclusive with support reply mode.
+    const adminInputHandled = await processAdminInput(ctx);
+    if (adminInputHandled) return;
 
-    // Resolve the most recently selected admin data-edit field first.
+    // Resolve an active administrator data-edit field before support or search.
     const adminEditHandled = await processAdminEditInput(ctx);
     if (adminEditHandled) return;
 
-    // Check if in admin input mode
-    if (adminActionStates.has(userId)) {
-      const handled = await processAdminInput(ctx);
-      if (handled) return;
-    }
+    const supportHandled = await processSupportMessage(ctx);
+    if (supportHandled) return;
 
-    // Check if in feedback mode
-    if (feedbackStates.has(userId)) {
-      const handled = await processFeedbackMessage(ctx);
-      if (handled) return;
-    }
+    // Feedback input state is persisted in PostgreSQL and expires automatically.
+    const feedbackHandled = await processFeedbackMessage(ctx);
+    if (feedbackHandled) return;
 
     // Default: treat as search query!
     await executeSearch(ctx, ctx.message.text);

@@ -3,16 +3,22 @@ import { getAdminKeyboard } from '../keyboards/admin.js';
 import { getDashboardStats } from '../../db/queries/stats.js';
 import { getUnansweredQuestions, resolveUnansweredQuestion } from '../../db/queries/unanswered.js';
 import { getRecentFeedback, markFeedbackReviewed } from '../../db/queries/feedback.js';
-import { getAllUserIds } from '../../db/queries/users.js';
-import { createAnnouncement } from '../../db/queries/announcements.js';
+import { createBroadcastJob, getRecentBroadcastJobs, cancelBroadcastJob } from '../../db/queries/broadcastJobs.js';
+import { setWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 import { addBook } from '../../db/queries/books.js';
 import { addTeacher } from '../../db/queries/teachers.js';
 import { getAllDepartments } from '../../db/queries/departments.js';
-import { escapeHtml } from '../utils/formatters.js';
-
-export const adminActionStates = new Map();
+import { escapeHtml, escapeHtmlLimited } from '../utils/formatters.js';
+import { canAdmin } from '../utils/adminPermissions.js';
+import { listManagedAdmins, grantAdminRole, revokeAdminRole } from '../../db/queries/admins.js';
+import { getRecentAdminAuditEvents } from '../../db/queries/adminAudit.js';
+import { formatAdminAuditEvents } from '../utils/adminAuditFormatter.js';
 
 export async function handleAdminPanel(ctx) {
+  if (ctx.from?.id && ctx.isAdmin) {
+    await deleteWorkflowState(ctx.from.id);
+  }
+
   if (!ctx.isAdmin) {
     if (ctx.callbackQuery) {
       await ctx.answerCallbackQuery('Sizda admin ruxsati yo‘q.');
@@ -26,7 +32,7 @@ export async function handleAdminPanel(ctx) {
     `Farg‘ona jamoat salomatligi tibbiyot instituti «Talaba Hamrohi» botining ichki boshqaruv xizmatiga xush kelibsiz.\n\n` +
     `<i>Quyidagi amallardan birini tanlang:</i>`;
 
-  const kb = getAdminKeyboard();
+  const kb = getAdminKeyboard(ctx);
 
   if (ctx.callbackQuery) {
     await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
@@ -37,7 +43,7 @@ export async function handleAdminPanel(ctx) {
 }
 
 export async function handleAdminStats(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'dashboard.read')) return;
 
   const stats = await getDashboardStats();
 
@@ -51,7 +57,7 @@ export async function handleAdminStats(ctx) {
   if (stats.popularSearches && stats.popularSearches.length > 0) {
     text += `🔥 <b>Eng ko‘p izlangan so‘rovlar:</b>\n`;
     stats.popularSearches.forEach((s, idx) => {
-      text += `${idx + 1}. «${escapeHtml(s.query)}» — ${s.count} marta\n`;
+      text += `${idx + 1}. «${escapeHtmlLimited(s.query, 140)}» — ${s.count} marta\n`;
     });
     text += '\n';
   }
@@ -72,7 +78,7 @@ export async function handleAdminStats(ctx) {
 }
 
 export async function handleAdminUnanswered(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'unanswered.manage')) return;
 
   const items = await getUnansweredQuestions(10);
   if (!items || items.length === 0) {
@@ -88,7 +94,7 @@ export async function handleAdminUnanswered(ctx) {
 
   items.forEach((item, idx) => {
     const dateStr = new Date(item.created_at).toLocaleDateString('uz-UZ');
-    text += `${idx + 1}. «<b>${escapeHtml(item.query_text)}</b>» (${dateStr})\n`;
+    text += `${idx + 1}. «<b>${escapeHtmlLimited(item.query_text, 180)}</b>» (${dateStr})\n`;
     kb.text(`✅ Hal qilindi #${item.id}`, `admin_resolve_uq:${item.id}`).row();
   });
 
@@ -99,14 +105,14 @@ export async function handleAdminUnanswered(ctx) {
 }
 
 export async function handleAdminResolveUq(ctx, uqId) {
-  if (!ctx.isAdmin) return;
-  await resolveUnansweredQuestion(uqId);
+  if (!canAdmin(ctx, 'unanswered.manage')) return;
+  await resolveUnansweredQuestion(uqId, ctx.from.id);
   await ctx.answerCallbackQuery(`So‘rov #${uqId} hal qilindi deb belgilandi!`);
   await handleAdminUnanswered(ctx);
 }
 
 export async function handleAdminFeedback(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'feedback.manage')) return;
 
   const items = await getRecentFeedback(8);
   if (!items || items.length === 0) {
@@ -123,8 +129,8 @@ export async function handleAdminFeedback(ctx) {
   items.forEach((item, idx) => {
     const dateStr = new Date(item.created_at).toLocaleDateString('uz-UZ');
     const statusIcon = item.status === 'reviewed' ? '✅' : '🆕';
-    text += `${idx + 1}. ${statusIcon} <b>${escapeHtml(item.user_name || 'Talaba')}:</b>\n` +
-      `   «${escapeHtml(item.message)}»\n` +
+    text += `${idx + 1}. ${statusIcon} <b>${escapeHtmlLimited(item.user_name || 'Talaba', 100)}:</b>\n` +
+      `   «${escapeHtmlLimited(item.message, 320)}»\n` +
       `   📅 <i>${dateStr}</i>\n\n`;
 
     if (item.status === 'new') {
@@ -139,16 +145,17 @@ export async function handleAdminFeedback(ctx) {
 }
 
 export async function handleAdminMarkFeedback(ctx, feedbackId) {
-  if (!ctx.isAdmin) return;
-  await markFeedbackReviewed(feedbackId);
+  if (!canAdmin(ctx, 'feedback.manage')) return;
+  await markFeedbackReviewed(feedbackId, ctx.from.id);
   await ctx.answerCallbackQuery(`Fikr #${feedbackId} ko‘rib chiqildi deb belgilandi!`);
   await handleAdminFeedback(ctx);
 }
 
 export async function handleAdminBroadcastPrompt(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'broadcast.manage')) return;
 
-  adminActionStates.set(ctx.from.id, { action: 'broadcast' });
+  await deleteWorkflowState(ctx.from.id);
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'broadcast' });
   const text = `📢 <b>Barcha talabalarga e'lon yuborish</b>\n\n` +
     `Yubormoqchi bo‘lgan e'lon matnini yozib yuboring.\n\n` +
     `<i>Diqqat: Ushbu xabar botning barcha foydalanuvchilariga yetkaziladi. Bekor qilish uchun /cancel deb yozing.</i>`;
@@ -158,10 +165,55 @@ export async function handleAdminBroadcastPrompt(ctx) {
   await ctx.answerCallbackQuery();
 }
 
-export async function handleAdminAddBookPrompt(ctx) {
-  if (!ctx.isAdmin) return;
+export async function handleAdminBroadcastStatus(ctx) {
+  if (!canAdmin(ctx, 'broadcast.manage')) return;
 
-  adminActionStates.set(ctx.from.id, { action: 'add_book' });
+  const jobs = await getRecentBroadcastJobs(5);
+  const statusLabels = {
+    queued: 'Navbatda',
+    running: 'Yuborilmoqda',
+    completed: 'Yakunlandi',
+    completed_with_errors: 'Xatolar bilan yakunlandi',
+    cancelled: 'Bekor qilingan'
+  };
+
+  let text = '📬 <b>So‘nggi e’lonlar holati</b>\n\n';
+  const kb = new InlineKeyboard();
+  if (!jobs.length) {
+    text += 'Hozircha e’lon yuborish vazifalari mavjud emas.';
+  } else {
+    for (const job of jobs) {
+      const date = new Date(job.created_at).toLocaleString('uz-UZ');
+      text += `🆔 <b>#${job.id}</b> — ${statusLabels[job.status] || job.status}\n`;
+      text += `✅ Yetkazildi: ${job.sent_count}/${job.total_recipients}\n`;
+      text += `⚠️ Xatolik: ${job.failed_count}\n`;
+      if (job.cancelled_count) text += `⏹ Bekor qilingan: ${job.cancelled_count}\n`;
+      if (['queued', 'running'].includes(job.status)) kb.text(`⏹ Bekor qilish #${job.id}`, `admin_broadcast_cancel:${job.id}`).row();
+      text += `🕒 ${date}\n\n`;
+    }
+  }
+
+  kb.text('🔄 Yangilash', 'admin_broadcast_status').row().text('⬅️ Admin panelga', 'admin_panel');
+
+  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
+  await ctx.answerCallbackQuery();
+}
+
+
+export async function handleAdminCancelBroadcast(ctx, jobId) {
+  if (!canAdmin(ctx, 'broadcast.manage')) {
+    await ctx.answerCallbackQuery('Sizda bu amal uchun ruxsat yo‘q.');
+    return;
+  }
+  const result = await cancelBroadcastJob(jobId, ctx.from.id);
+  await handleAdminBroadcastStatus(ctx);
+}
+
+export async function handleAdminAddBookPrompt(ctx) {
+  if (!canAdmin(ctx, 'content.manage')) return;
+
+  await deleteWorkflowState(ctx.from.id);
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_book' });
   const text = `➕ <b>Yangi Kitob Qo‘shish</b>\n\n` +
     `Kitob ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
     `<code>Kitob nomi | Muallif | Kurs (1-6) | Fan nomi | Havola (URL)</code>\n\n` +
@@ -175,9 +227,10 @@ export async function handleAdminAddBookPrompt(ctx) {
 }
 
 export async function handleAdminAddTeacherPrompt(ctx) {
-  if (!ctx.isAdmin) return;
+  if (!canAdmin(ctx, 'content.manage')) return;
 
-  adminActionStates.set(ctx.from.id, { action: 'add_teacher' });
+  await deleteWorkflowState(ctx.from.id);
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: 'add_teacher' });
   const text = `👨‍🏫 <b>Yangi O‘qituvchi Qo‘shish</b>\n\n` +
     `O‘qituvchi ma'lumotlarini quyidagi formatda bitta xabarda yozib yuboring:\n\n` +
     `<code>F.I.Sh | Kafedra nomi | Lavozimi | Rasmiy telefon/aloqa</code>\n\n` +
@@ -190,55 +243,132 @@ export async function handleAdminAddTeacherPrompt(ctx) {
   await ctx.answerCallbackQuery();
 }
 
+export async function handleAdminManage(ctx) {
+  if (!canAdmin(ctx, 'admin.manage')) { await ctx.answerCallbackQuery('Faqat super-admin administratorlarni boshqarishi mumkin.', { show_alert: true }); return; }
+  if (ctx.from?.id) await deleteWorkflowState(ctx.from.id, 'admin');
+  const admins = await listManagedAdmins();
+  let text = '🛡 <b>Administratorlarni boshqarish</b>\n\n';
+  if (!admins.length) {
+    text += 'Hozircha bazada alohida rolga ega administratorlar yo‘q.\n';
+  } else {
+    const visibleAdmins = admins.slice(0, 15);
+    text += visibleAdmins.map(item =>
+      `• <code>${item.telegram_id}</code> — ${escapeHtmlLimited(item.full_name || 'Ism ko‘rsatilmagan', 70)} (${escapeHtml(item.role)})`
+    ).join('\n') + '\n';
+    if (admins.length > visibleAdmins.length) {
+      text += `... va yana ${admins.length - visibleAdmins.length} ta administrator.\n`;
+    }
+    text += '\n';
+  }
+  text += 'Bootstrap super-adminlar ADMIN_TELEGRAM_IDS orqali boshqariladi va bu ro‘yxatdan o‘chirilmaydi.';
+  const kb = new InlineKeyboard().text('➕ Administrator qo‘shish / rol berish', 'admin_role_add').row()
+    .text('➖ Administrator vakolatini bekor qilish', 'admin_role_remove').row()
+    .text('📜 Audit jurnali', 'admin_audit_log').row()
+    .text('🔄 Yangilash', 'admin_manage').row().text('⬅️ Admin paneli', 'admin_panel');
+  if (ctx.callbackQuery) {
+    await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
+    await ctx.answerCallbackQuery();
+  } else {
+    await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
+  }
+}
+
+export async function handleAdminAuditLog(ctx) {
+  if (!canAdmin(ctx, 'admin.manage')) {
+    await ctx.answerCallbackQuery('Faqat super-admin audit jurnalini ko‘ra oladi.', { show_alert: true });
+    return;
+  }
+  const events = await getRecentAdminAuditEvents(20);
+  const text = formatAdminAuditEvents(events);
+  const kb = new InlineKeyboard()
+    .text('⬅️ Administratorlar', 'admin_manage')
+    .text('⚙️ Admin paneli', 'admin_panel');
+  await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
+  await ctx.answerCallbackQuery();
+}
+
+export async function handleAdminRolePrompt(ctx, action) {
+  if (!canAdmin(ctx, 'admin.manage')) { await ctx.answerCallbackQuery('Faqat super-admin administratorlarni boshqarishi mumkin.', { show_alert: true }); return; }
+  if (!['add', 'remove'].includes(action)) return;
+  await deleteWorkflowState(ctx.from.id);
+  await setWorkflowState(ctx.from.id, { scope: 'admin', action: action === 'add' ? 'admin_role_add' : 'admin_role_remove' });
+  const instructions = action === 'add'
+    ? 'Telegram ID | rol | F.I.Sh. (ixtiyoriy)\n\nRollar: admin, moderator, viewer\nMasalan: 123456789 | moderator | Ali Valiyev'
+    : 'Vakolatini bekor qilmoqchi bo‘lgan administratorning Telegram ID raqamini yuboring.';
+  await ctx.editMessageText('🛡 <b>Administrator vakolatlarini boshqarish</b>\n\n' + instructions + '\n\nBekor qilish: /cancel',
+    { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('❌ Bekor qilish', 'admin_manage') });
+  await ctx.answerCallbackQuery();
+}
+
 export async function processAdminInput(ctx) {
   const userId = ctx.from?.id;
-  const state = adminActionStates.get(userId);
+  if (!userId) return false;
+  if (!ctx.isAdmin) {
+    if (ctx.workflowStates?.admin) await deleteWorkflowState(userId, 'admin');
+    return false;
+  }
+  const persistedState = ctx.workflowStates?.admin || null;
+  const state = persistedState?.scope === 'admin' ? persistedState : null;
   if (!state) return false;
+  const requiredPermission = state.action === 'broadcast' ? 'broadcast.manage' : state.action.startsWith('admin_role_') ? 'admin.manage' : 'content.manage';
+  if (!canAdmin(ctx, requiredPermission)) {
+    await deleteWorkflowState(userId, 'admin');
+    await ctx.reply('⛔️ Ushbu amal uchun administrator vakolati yetarli emas. Jarayon bekor qilindi.');
+    return true;
+  }
 
   const text = ctx.message?.text;
   if (!text) return false;
 
   if (text === '/cancel' || text === '❌ Bekor qilish') {
-    adminActionStates.delete(userId);
+    await deleteWorkflowState(userId, 'admin');
     await ctx.reply('Admin amali bekor qilindi.');
     await handleAdminPanel(ctx);
     return true;
   }
 
+  if (state.action === 'admin_role_add') {
+    await deleteWorkflowState(userId, 'admin');
+    const parts = text.split('|').map(part => part.trim());
+    if (parts.length < 2 || parts.length > 3) { await ctx.reply('Format: Telegram ID | rol | F.I.Sh. (ixtiyoriy).'); return true; }
+    try {
+      const result = await grantAdminRole({ actorId: userId, targetId: parts[0], role: parts[1].toLowerCase(), fullName: parts[2] || null });
+      await ctx.reply(`✅ <code>${result.telegramId}</code> uchun ${result.role} vakolati berildi. Amal audit jurnaliga yozildi.`, { parse_mode: 'HTML' });
+    } catch (error) { await ctx.reply('⚠️ Vakolat berilmadi: ' + escapeHtml(error.message)); }
+    await handleAdminManage(ctx);
+    return true;
+  }
+
+  if (state.action === 'admin_role_remove') {
+    await deleteWorkflowState(userId, 'admin');
+    try {
+      const result = await revokeAdminRole({ actorId: userId, targetId: text.trim() });
+      await ctx.reply(result.revoked ? `✅ <code>${result.telegramId}</code> administrator vakolati bekor qilindi. Amal audit jurnaliga yozildi.` : 'Bunday administrator topilmadi.', { parse_mode: 'HTML' });
+    } catch (error) { await ctx.reply('⚠️ Vakolat bekor qilinmadi: ' + escapeHtml(error.message)); }
+    await handleAdminManage(ctx);
+    return true;
+  }
+
   // 1. Broadcast
   if (state.action === 'broadcast') {
-    adminActionStates.delete(userId);
-    const userIds = await getAllUserIds();
-    await ctx.reply(`📢 E'lon ${userIds.length} ta foydalanuvchiga yuborilmoqda...`);
+    await deleteWorkflowState(userId, 'admin');
 
-    let sentCount = 0;
-    for (const uid of userIds) {
-      try {
-        await ctx.api.sendMessage(
-          uid,
-          `📢 <b>INSTITUT RASMIY E'LONI:</b>\n\n${escapeHtml(text)}`,
-          { parse_mode: 'HTML' }
-        );
-        sentCount++;
-      } catch (e) {
-        // user may have blocked bot
-      }
+    try {
+      const job = await createBroadcastJob({ createdBy: userId, messageText: text });
+      await ctx.reply(
+        `✅ E'lon yuborish navbatga qo‘yildi.\n\n🆔 Vazifa: #${job.id}\n👥 Qabul qiluvchilar: ${job.totalRecipients}\n\nYuborish jarayoni avtomatik davom etadi. Natija bazada saqlanadi.`
+      );
+    } catch (error) {
+      await ctx.reply(`⚠️ E'lon navbatga qo‘yilmadi: ${escapeHtml(error.message)}`);
     }
 
-    await createAnnouncement({
-      title: 'Admin e\'loni',
-      content: text,
-      createdBy: userId
-    });
-
-    await ctx.reply(`✅ E'lon muvaffaqiyatli ${sentCount} ta talabaga yetkazildi!`);
     await handleAdminPanel(ctx);
     return true;
   }
 
   // 2. Add Book
   if (state.action === 'add_book') {
-    adminActionStates.delete(userId);
+    await deleteWorkflowState(userId, 'admin');
     const parts = text.split('|').map(s => s.trim());
     if (parts.length < 5) {
       await ctx.reply('⚠️ Format noto‘g‘ri. Kamida 5 ta qism | belgisi bilan ajratilishi kerak.');
@@ -264,7 +394,7 @@ export async function processAdminInput(ctx) {
 
   // 3. Add Teacher
   if (state.action === 'add_teacher') {
-    adminActionStates.delete(userId);
+    await deleteWorkflowState(userId, 'admin');
     const parts = text.split('|').map(s => s.trim());
     if (parts.length < 3) {
       await ctx.reply('⚠️ Format noto‘g‘ri. Kamida: F.I.Sh | Kafedra | Lavozim');
@@ -280,7 +410,8 @@ export async function processAdminInput(ctx) {
         departmentId: matchDept ? matchDept.id : null,
         position: parts[2],
         contact: parts[3] || null,
-        source: 'Admin tomonidan Telegram orqali kiritildi'
+        source: 'Admin tomonidan Telegram orqali kiritildi',
+        addedBy: userId
       });
       await ctx.reply(`✅ O‘qituvchi <b>${escapeHtml(newTeacher.full_name)}</b> muvaffaqiyatli qo‘shildi!`, { parse_mode: 'HTML' });
     } catch (e) {

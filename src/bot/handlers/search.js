@@ -1,5 +1,4 @@
 import { InlineKeyboard } from 'grammy';
-import { normalizeUzbekText } from '../utils/text.js';
 import { searchSubjects } from '../../db/queries/subjects.js';
 import { searchDepartments } from '../../db/queries/departments.js';
 import { searchRooms } from '../../db/queries/rooms.js';
@@ -8,7 +7,8 @@ import { searchBooks } from '../../db/queries/books.js';
 import { searchLocations } from '../../db/queries/locations.js';
 import { logSearch, recordSectionClick } from '../../db/queries/stats.js';
 import { logUnansweredQuestion } from '../../db/queries/unanswered.js';
-import { escapeHtml } from '../utils/formatters.js';
+import { escapeHtmlLimited } from '../utils/formatters.js';
+import { collectSearchResults, getSafeHttpUrl } from '../utils/search.js';
 
 export async function handleSearchPrompt(ctx) {
   recordSectionClick('search_prompt');
@@ -22,8 +22,7 @@ export async function handleSearchPrompt(ctx) {
     `• Tibbiyot muassasasi (masalan: <i>Yuqumli, Farovon, Uromed</i>)\n\n` +
     `<i>Savolingizni pastdagi xabarlar qatoriga yozing:</i>`;
 
-  const kb = new InlineKeyboard()
-    .text('🏠 Asosiy menyu', 'menu_home');
+  const kb = new InlineKeyboard().text('🏠 Asosiy menyu', 'menu_home');
 
   if (ctx.callbackQuery) {
     await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb });
@@ -34,41 +33,56 @@ export async function handleSearchPrompt(ctx) {
 }
 
 export async function executeSearch(ctx, rawQuery) {
-  const queryStr = rawQuery.trim();
+  const queryStr = typeof rawQuery === 'string' ? rawQuery.trim() : '';
   if (!queryStr || queryStr.length < 2) {
     await ctx.reply('⚠️ Qidiruv so‘zi kamida 2 ta belgidan iborat bo‘lishi kerak.');
     return;
   }
 
-  const normalized = normalizeUzbekText(queryStr);
-
-  // Parallel search across all entities
-  const [subjects, depts, rooms, teachers, bases, books] = await Promise.all([
-    searchSubjects(queryStr).catch(() => []),
-    searchDepartments(queryStr).catch(() => []),
-    searchRooms(queryStr).catch(() => []),
-    searchTeachers(queryStr).catch(() => []),
-    searchLocations(queryStr).catch(() => []),
-    searchBooks(queryStr).catch(() => [])
+  // Keep successful search categories available if one query fails, but never
+  // misreport a database outage as a genuine "no results" response.
+  const settled = await Promise.allSettled([
+    searchSubjects(queryStr),
+    searchDepartments(queryStr),
+    searchRooms(queryStr),
+    searchTeachers(queryStr),
+    searchLocations(queryStr),
+    searchBooks(queryStr)
   ]);
+  const { results, failureCount, allFailed } = collectSearchResults(settled);
+  const [subjects, depts, rooms, teachers, bases, books] = results;
+
+  if (allFailed) {
+    console.error('[SEARCH] All search queries failed.');
+    await ctx.reply('⚠️ Qidiruv xizmati vaqtincha ishlamayapti. Ma’lumotlar bazasi bilan aloqa tiklangach, qayta urinib ko‘ring.');
+    return;
+  }
 
   const totalResults = subjects.length + depts.length + rooms.length + teachers.length + bases.length + books.length;
 
-  // Log search stats
-  logSearch(ctx.from?.id, queryStr, totalResults);
+  // Analytics are best-effort and must not block the user-facing search response.
+  void logSearch(ctx.from?.id, queryStr, totalResults).catch((error) => {
+    console.warn('[SEARCH] Search analytics could not be saved:', error.message);
+  });
 
   if (totalResults === 0) {
-    // Log unanswered query
-    if (ctx.from?.id) {
-      logUnansweredQuestion(ctx.from.id, queryStr).catch(() => {});
+    if (failureCount > 0) {
+      await ctx.reply('⚠️ Qidiruvning ayrim bo‘limlari vaqtincha ishlamayapti. Hozircha natija topilmadi, iltimos keyinroq qayta urinib ko‘ring.');
+      return;
     }
 
-    const notFoundText = `🔍 «<b>${escapeHtml(queryStr)}</b>» bo‘yicha natija topilmadi.\n\n` +
+    if (ctx.from?.id) {
+      void logUnansweredQuestion(ctx.from.id, queryStr).catch((error) => {
+        console.warn('[SEARCH] Unanswered query could not be saved:', error.message);
+      });
+    }
+
+    const notFoundText = `🔍 «<b>${escapeHtmlLimited(queryStr, 150)}</b>» bo‘yicha natija topilmadi.\n\n` +
       `💡 <b>Maslahatlar:</b>\n` +
       `• So‘zning imlosini tekshirib ko‘ring yoki qisqartirib yozing (masalan, to‘liq so‘z o‘rniga uning asosini);\n` +
       `• Dars jadvali va baholar uchun to‘g‘ridan-to‘g‘ri <a href="https://hemis.fjsti.uz">HEMIS tizimi</a>ga kiring;\n` +
       `• Rasmiy ma'lumotlar uchun institut Registrator ofisi yoki dekanatga murojaat qiling.\n\n` +
-      `<i>Ushbu so‘rov adminlarga yetkazildi va tez orada bazaga kiritiladi.</i>`;
+      `<i>Ushbu so‘rov adminlarga yetkazildi va ko‘rib chiqish uchun qayd etildi.</i>`;
 
     const kb = new InlineKeyboard()
       .text('🔄 Qaytadan qidirish', 'search_prompt')
@@ -78,63 +92,66 @@ export async function executeSearch(ctx, rawQuery) {
     return;
   }
 
-  let text = `🔍 «<b>${escapeHtml(queryStr)}</b>» bo‘yicha topilgan natijalar (${totalResults} ta):\n\n`;
+  let text = failureCount > 0
+    ? '⚠️ Qidiruvning ayrim bo‘limlari vaqtincha ishlamayapti. Quyidagi natijalar to‘liq bo‘lmasligi mumkin.\n\n'
+    : '';
+  text += `🔍 «<b>${escapeHtmlLimited(queryStr, 150)}</b>» bo‘yicha topilgan natijalar (${totalResults} ta):\n`;
+  text += '<i>Har bir bo‘limdan eng mos natijalar ko‘rsatiladi.</i>\n\n';
   const kb = new InlineKeyboard();
 
-  // 1. Subjects
   if (subjects.length > 0) {
     text += `📖 <b>Fanlar (${subjects.length} ta):</b>\n`;
-    subjects.slice(0, 4).forEach((s) => {
-      text += `• <b>${escapeHtml(s.name)}</b> (${s.courses}-kurs)\n   🏛 Kafedra: <i>${escapeHtml(s.department_name)}</i>\n`;
+    subjects.slice(0, 2).forEach((s) => {
+      text += `• <b>${escapeHtmlLimited(s.name, 120)}</b> (${escapeHtmlLimited(s.courses, 20)}-kurs)\n   🏛 Kafedra: <i>${escapeHtmlLimited(s.department_name, 100)}</i>\n`;
     });
     text += '\n';
   }
 
-  // 2. Departments
   if (depts.length > 0) {
     text += `🏛 <b>Kafedralar (${depts.length} ta):</b>\n`;
-    depts.slice(0, 3).forEach((d) => {
-      text += `• <b>${escapeHtml(d.name)}</b>\n`;
-      if (d.head_name) text += `   👤 Mudir: ${escapeHtml(d.head_name)} (${d.contact_phone || 'aloqa mavjud'})\n`;
-      kb.text(`🏛 ${d.name.substring(0, 30)}...`, `dept_detail:${d.id}`).row();
+    depts.slice(0, 2).forEach((d) => {
+      text += `• <b>${escapeHtmlLimited(d.name, 120)}</b>\n`;
+      if (d.head_name) text += `   👤 Mudir: ${escapeHtmlLimited(d.head_name, 100)} (${escapeHtmlLimited(d.contact_phone || 'aloqa mavjud', 80)})\n`;
+      kb.text(`🏛 ${String(d.name).substring(0, 30)}...`, `dept_detail:${d.id}`).row();
     });
     text += '\n';
   }
 
-  // 3. Clinical Bases & Rooms
   if (bases.length > 0) {
     text += `🏥 <b>Tibbiyot muassasalari / Klinik bazalar (${bases.length} ta):</b>\n`;
-    bases.slice(0, 3).forEach((b) => {
-      text += `• <b>${escapeHtml(b.name)}</b> (${b.total_rooms} xona, ${b.total_capacity} o'rin)\n`;
-      kb.text(`🏥 ${b.name.substring(0, 30)}...`, `base_detail:${b.id}`).row();
+    bases.slice(0, 2).forEach((b) => {
+      text += `• <b>${escapeHtmlLimited(b.name, 120)}</b> (${escapeHtmlLimited(b.total_rooms, 20)} xona, ${escapeHtmlLimited(b.total_capacity, 20)} o'rin)\n`;
+      kb.text(`🏥 ${String(b.name).substring(0, 30)}...`, `base_detail:${b.id}`).row();
     });
     text += '\n';
   }
 
   if (rooms.length > 0) {
     text += `🚪 <b>Auditoriyalar (${rooms.length} ta):</b>\n`;
-    rooms.slice(0, 4).forEach((r) => {
-      text += `• Xona <b>${escapeHtml(r.room_number)}</b> — ${escapeHtml(r.base_name)} (${escapeHtml(r.room_type)}, ${r.capacity} o'rin)\n`;
+    rooms.slice(0, 2).forEach((r) => {
+      text += `• Xona <b>${escapeHtmlLimited(r.room_number, 30)}</b> — ${escapeHtmlLimited(r.base_name, 100)} (${escapeHtmlLimited(r.room_type, 60)}, ${escapeHtmlLimited(r.capacity, 20)} o'rin)\n`;
     });
     text += '\n';
   }
 
-  // 4. Teachers
   if (teachers.length > 0) {
     text += `👨‍🏫 <b>O‘qituvchilar / Mudirlar (${teachers.length} ta):</b>\n`;
-    teachers.slice(0, 3).forEach((t) => {
-      text += `• <b>${escapeHtml(t.full_name)}</b> — ${escapeHtml(t.position || 'O\'qituvchi')}\n`;
-      if (t.department_name) text += `   🏛 ${escapeHtml(t.department_name)}\n`;
-      if (t.official_contact) text += `   📞 ${escapeHtml(t.official_contact)}\n`;
+    teachers.slice(0, 1).forEach((t) => {
+      text += `• <b>${escapeHtmlLimited(t.full_name, 120)}</b> — ${escapeHtmlLimited(t.position || "O'qituvchi", 80)}\n`;
+      if (t.department_name) text += `   🏛 ${escapeHtmlLimited(t.department_name, 100)}\n`;
+      if (t.official_contact) text += `   📞 ${escapeHtmlLimited(t.official_contact, 80)}\n`;
     });
     text += '\n';
   }
 
-  // 5. Books
   if (books.length > 0) {
     text += `📚 <b>Elektron kitoblar (${books.length} ta):</b>\n`;
-    books.slice(0, 3).forEach((b) => {
-      text += `• <b>${escapeHtml(b.title)}</b> (${b.author || 'FJSTI ARM'})\n   📥 <a href="${escapeHtml(b.file_url)}">Kitob havolasi</a>\n`;
+    books.slice(0, 1).forEach((b) => {
+      const safeUrl = getSafeHttpUrl(b.file_url);
+      text += `• <b>${escapeHtmlLimited(b.title, 120)}</b> (${escapeHtmlLimited(b.author || 'FJSTI ARM', 80)})\n`;
+      text += safeUrl && safeUrl.length <= 150
+        ? `   📥 <a href="${escapeHtmlLimited(safeUrl, 150)}">Kitob havolasi</a>\n`
+        : '   ⚠️ Havola mavjud emas yoki xavfsiz URL emas.\n';
     });
     text += '\n';
   }

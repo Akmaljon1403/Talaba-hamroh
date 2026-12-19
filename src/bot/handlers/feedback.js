@@ -1,15 +1,14 @@
 import { getCancelKeyboard, getMainKeyboard } from '../keyboards/main.js';
 import { saveFeedback } from '../../db/queries/feedback.js';
 import { recordSectionClick } from '../../db/queries/stats.js';
-
-// Simple user feedback state map
-export const feedbackStates = new Set();
+import { setWorkflowState, getWorkflowState, deleteWorkflowState } from '../../db/queries/workflowStates.js';
 
 export async function handleFeedbackPrompt(ctx) {
   recordSectionClick('feedback_prompt');
-  
-  if (ctx.from) {
-    feedbackStates.add(ctx.from.id);
+
+  if (ctx.from?.id) {
+    await deleteWorkflowState(ctx.from.id);
+    await setWorkflowState(ctx.from.id, { scope: 'feedback', mode: 'writing' });
   }
 
   const text = `✍️ <b>Fikr va Takliflar Bildirish</b>\n\n` +
@@ -27,9 +26,11 @@ export async function processFeedbackMessage(ctx) {
   const messageText = ctx.message?.text;
 
   if (!userId || !messageText) return false;
+  const state = ctx.workflowStates ? ctx.workflowStates.feedback : await getWorkflowState(userId, 'feedback');
+  if (!state || state.scope !== 'feedback') return false;
 
   if (messageText === '❌ Bekor qilish' || messageText === '/cancel') {
-    feedbackStates.delete(userId);
+    await deleteWorkflowState(userId, 'feedback');
     await ctx.reply('Fikr bildirish bekor qilindi.', {
       reply_markup: getMainKeyboard(userId)
     });
@@ -50,10 +51,10 @@ export async function processFeedbackMessage(ctx) {
       message: messageText
     });
 
-    feedbackStates.delete(userId);
+    await deleteWorkflowState(userId, 'feedback');
 
     await ctx.reply(
-      '✅ <b>Rahmat! Fikringiz qabul qilindi.</b>\n\nSizning taklifingiz institut mas\'ullariga va bot administratorlariga yetkaziladi.',
+      '✅ <b>Rahmat! Fikringiz qabul qilindi.</b>\n\nSizning taklifingiz institut mas’ullariga va bot administratorlariga yetkaziladi.',
       {
         parse_mode: 'HTML',
         reply_markup: getMainKeyboard(userId)
@@ -65,7 +66,7 @@ export async function processFeedbackMessage(ctx) {
     await ctx.reply('Fikrni saqlashda xatolik yuz berdi. Iltimos, keyinroq qayta urinib ko‘ring.', {
       reply_markup: getMainKeyboard(userId)
     });
-    feedbackStates.delete(userId);
+    await deleteWorkflowState(userId, 'feedback');
     return true;
   }
 }

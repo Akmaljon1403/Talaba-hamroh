@@ -1,6 +1,6 @@
 import { InlineKeyboard } from 'grammy';
-import { getBooksByCourse, searchBooks } from '../../db/queries/books.js';
-import { formatBookCard } from '../utils/formatters.js';
+import { getBooksByCoursePage } from '../../db/queries/books.js';
+import { formatLibraryBookListItem } from '../utils/formatters.js';
 import { recordSectionClick } from '../../db/queries/stats.js';
 
 export async function handleLibrary(ctx) {
@@ -28,9 +28,10 @@ export async function handleLibrary(ctx) {
   }
 }
 
-export async function handleLibraryCourse(ctx, course) {
-  const books = await getBooksByCourse(course);
-  if (!books || books.length === 0) {
+export async function handleLibraryCourse(ctx, course, requestedPage = 1) {
+  const pageData = await getBooksByCoursePage(course, requestedPage);
+  const { books, total, page, totalPages } = pageData;
+  if (!books.length) {
     const text = `📚 <b>${course}-kurs kitoblari:</b>\n\nHozircha ushbu kurs uchun botga yuklangan kitoblar ro‘yxati yangilanmoqda. Rasmiy portal orqali to‘liq fonddan foydalanishingiz mumkin: https://library.fjsti.uz`;
     const kb = new InlineKeyboard()
       .text('⬅️ Orqaga', 'library_main')
@@ -40,14 +41,23 @@ export async function handleLibraryCourse(ctx, course) {
     return;
   }
 
-  let text = `📚 <b>${course}-kurs bo‘yicha mavjud adabiyotlar:</b>\n\n`;
+  let text = `📚 <b>${course}-kurs bo‘yicha mavjud adabiyotlar (${total} ta):</b>\n`;
+  if (totalPages > 1) text += `<i>${page}/${totalPages}-sahifa</i>\n`;
+  text += '\n';
   const kb = new InlineKeyboard();
 
-  books.forEach((b, idx) => {
-    text += `${idx + 1}. <b>${b.title}</b> (${b.author || 'FJSTI ARM'})\n   📥 <a href="${b.file_url}">Elektron nusxa</a>\n\n`;
+  books.forEach((book, index) => {
+    text += formatLibraryBookListItem(book, index);
   });
 
-  kb.text('⬅️ Kursni almashtirish', 'library_main')
+  if (totalPages > 1) {
+    const navigation = [];
+    if (page > 1) navigation.push({ text: '⬅️ Oldingi', callback_data: `lib_course:${course}:${page - 1}` });
+    navigation.push({ text: `${page}/${totalPages}`, callback_data: 'noop' });
+    if (page < totalPages) navigation.push({ text: 'Keyingi ➡️', callback_data: `lib_course:${course}:${page + 1}` });
+    kb.row(...navigation);
+  }
+  kb.row().text('⬅️ Kursni almashtirish', 'library_main')
     .text('🏠 Asosiy menyu', 'menu_home');
 
   await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: kb, link_preview_options: { is_disabled: true } });

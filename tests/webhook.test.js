@@ -30,6 +30,10 @@ test('webhook base URL resolves Render environment values safely', () => {
     /HTTPS URL/
   );
   assert.throws(
+    () => resolveWebhookBaseUrl({ TELEGRAM_WEBHOOK_BASE_URL: 'https://example.com/custom-path' }),
+    /HTTPS URL/
+  );
+  assert.throws(
     () => resolveWebhookBaseUrl({}),
     /Webhook URL topilmadi/
   );

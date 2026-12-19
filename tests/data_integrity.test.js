@@ -68,3 +68,11 @@ test('verified_services.json has all core student services', () => {
   assert.ok(categories.includes('yotoqxona'));
   assert.ok(categories.includes('spravka'));
 });
+
+
+test('seed does not persist bootstrap super-admins as managed database roles', () => {
+  const seedSource = fs.readFileSync(path.join(__dirname, '../src/db/seed.js'), 'utf-8');
+  assert.doesNotMatch(seedSource, /INSERT INTO admins/i);
+  assert.doesNotMatch(seedSource, /'superadmin'/i);
+  assert.match(seedSource, /Bootstrap super-admins are resolved directly from ADMIN_TELEGRAM_IDS/);
+});
